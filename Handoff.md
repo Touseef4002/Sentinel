@@ -14,6 +14,8 @@ The repository now has a [local quickstart](README.md), Compose services for Pos
 
 The Windows development host reports about 15.6 GiB RAM and 20 logical processors. Container resource limits and workload capacity still need measurement. Verified that `docker compose config --quiet` succeeds with local credentials and that `git check-ignore .env` excludes the credential file. On this host, `docker compose up -d --wait` brought all three services to healthy. The stack was then stopped with `docker compose down`, preserving its volumes.
 
+The GitGuardian-reported PostgreSQL assignment in the initial commit contained a Compose substitution and error message. PostgreSQL now reads a Compose-mounted secret from the same local credential source. Verified all three readiness checks and a password-authenticated TCP query against the existing PostgreSQL volume. GitGuardian dashboard status requires a separate check.
+
 ## Constraints and evaluation context
 
 - The planning assumption is 8-10 weeks for one developer. Implement P0 first. P1 follows a stable MVP and P2 is optional for submission.

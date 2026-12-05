@@ -17,7 +17,7 @@ This is the canonical technical design and architectural decision record for the
 
 ## Local development stack
 
-The first implemented component is [docker-compose.yml](docker-compose.yml). It pins the three infrastructure images, enables JetStream file storage, and keeps each service's data in its own named volume. Database credentials come from a Git-ignored local environment file. All three services stay on the Compose network with no published host ports. This keeps an unauthenticated NATS listener private to the development stack. Readiness checks cover PostgreSQL connections, a ClickHouse query and JetStream availability.
+The first implemented component is [docker-compose.yml](docker-compose.yml). It pins the three infrastructure images, enables JetStream file storage, and keeps each service's data in its own named volume. Database credentials come from a Git-ignored local environment file. Compose mounts the PostgreSQL password as a service-scoped secret. The PostgreSQL image reads its file through POSTGRES_PASSWORD_FILE. All three services stay on the Compose network with no published host ports. This keeps an unauthenticated NATS listener private to the development stack. Readiness checks cover PostgreSQL connections, a ClickHouse query and JetStream availability.
 
 ## Detection, correlation and ranking
 
