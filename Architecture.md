@@ -1,0 +1,179 @@
+# Sentinel architecture
+
+This is the canonical technical design and architectural decision record for the final [product requirements](PRD.md). It describes the intended system. Implementation progress and verification evidence belong in [Handoff.md](Handoff.md).
+
+## Architectural decisions
+
+| Decision | Reason and consequence |
+|---|---|
+| Derive project identity at authenticated OTLP ingress and preserve it through queues, storage, queries and evidence retrieval. | Payload attributes are supplied by applications. Every subsequent operation needs a trusted project scope. |
+| Apply configured redaction before any durable write or diagnostic output containing telemetry. | Collector queues, JetStream, retry and dead-letter paths, databases and AI bundles can all retain sensitive fields. |
+| Return OTLP success only after a restart-safe handoff on the same disk. | Ingress must wait for JetStream persistence or durably queue redacted records and own retries. If neither handoff is available, return a retryable failure. The specific acknowledgement path remains open. |
+| Deliver at least once and preserve stable identities across retries. | Processing a replay must preserve telemetry counts, incident history and notification counts. The identity scheme and atomic write boundaries still need design. |
+| Separate analytical telemetry in ClickHouse from transactional project and incident state in PostgreSQL. | Search and aggregation use time-oriented tables. Project authorization and incident lifecycle require consistent state across related records. |
+| Model observed dependencies as caller to callee. | RCA can follow caller symptoms toward an affected dependency. Sampled or missing spans make the observed graph incomplete. |
+| Keep detection, incident correlation and candidate ranking deterministic. Run local inference asynchronously against bounded evidence. | Evidence and candidate rankings remain available when the model is disabled, times out or produces invalid output. |
+| Use Docker Compose locally and consolidate logical components where practical. | The MVP must fit a solo development schedule and operate offline after initial downloads, with zero mandatory service spend. |
+
+## Local development stack
+
+The first implemented component is [docker-compose.yml](docker-compose.yml). It pins the three infrastructure images, enables JetStream file storage, and keeps each service's data in its own named volume. Database credentials come from a Git-ignored local environment file. All three services stay on the Compose network with no published host ports. This keeps an unauthenticated NATS listener private to the development stack. Readiness checks cover PostgreSQL connections, a ClickHouse query and JetStream availability.
+
+## Detection, correlation and ranking
+
+Use counter deltas with reset handling and aggregate histogram distributions for service RED metrics. Evaluate each observation against the previous baseline. P0 uses thresholds, rolling Z-scores and EWMA. Qualify traffic drops by historical volume and fresh observations. Missing observations yield unknown health. Healthy traffic surges alone do not open degradation incidents. Initial tuning uses three consecutive abnormal 10-second windows.
+
+Correlate anomalies within the project using time, graph proximity and shared evidence. Rank services by normalized anomaly severity (0.35), temporal precedence (0.25), dependency impact (0.25) and error or trace evidence (0.15). Treat scores as heuristic ranks. Keep the proposed failure mechanism and its evidence separate from service localization. Detailed behavioral requirements are in PRD sections 5.3 and 5.6 through 5.9.
+
+## System architecture
+
+```mermaid
+flowchart TD
+    A[Instrumented demo and user services] --> B[Authenticated OTLP ingress / OTel Collector]
+    B --> C[Go ingestion publisher]
+    C --> D[NATS JetStream]
+    D --> E[Storage worker]
+    D --> F[Topology worker]
+    D --> G[Detection worker]
+    E --> H[(ClickHouse telemetry)]
+    F --> I[(PostgreSQL state)]
+    G --> J[Incident correlation and RCA]
+    I --> J
+    H --> J
+    J --> I
+    J --> K[Python AI investigation service]
+    K --> L[Ollama local model]
+    L --> K
+    K --> I
+    H --> M[Go management API]
+    I --> M
+    M --> N[Next.js dashboard / SSE]
+```
+
+Logical components need not be separately deployed. For MVP, consolidate Go ingestion, storage, topology and API into a small number of processes. Use an OTel Collector configuration that preserves authenticated project context and exports OTLP to the ingestion service; avoid exposing an unauthenticated bypass. Persist incident state and job outcomes; use durable consumers and bounded retry with dead-letter handling. AI investigation is asynchronous, with timeout and deterministic fallback.
+
+## Technology stack and operating constraints
+
+| Layer | Selected technology |
+|---|---|
+| UI | Next.js, TypeScript, Tailwind CSS, shadcn/ui |
+| Charts / topology | Apache ECharts, React Flow |
+| API / workers | Go, Chi |
+| Telemetry | OpenTelemetry SDKs and Collector, OTLP |
+| Persistent messaging | NATS JetStream |
+| Analytical storage | ClickHouse, self-hosted |
+| Transactional storage | PostgreSQL |
+| Analytics / RCA | Python, NumPy, scikit-learn, NetworkX |
+| AI service | FastAPI, Ollama, local quantized model |
+| Internal RPC | gRPC/Protobuf where justified; HTTP acceptable for MVP |
+| Live UI | SSE |
+| Deployment | Docker Engine, Docker Compose, Linux or WSL2 |
+| Testing | Go test, Pytest, Testcontainers, Playwright, k6, Toxiproxy |
+| Optional | Prometheus, Grafana OSS, pgvector, Kubernetes (kind), eBPF/OBI, MCP |
+
+**Mandatory cost: ₹0.** No paid API keys, hosted database, cloud server, subscription, credit card or purchased domain required. Use Docker Engine/Compose on Linux or WSL2 rather than depending on commercial desktop tooling. Default AI provider is local Ollama; a small quantized Qwen2.5 3B or Llama 3.2 3B model is a starting option, subject to hardware and model-license review. A 7B model is optional. Model weights have their own licenses; do not assume all are OSI-open-source. Do not require external AI providers. Use local Git and local CI/test commands; public GitHub hosting and free CI allowances are optional. Initial downloads require internet; normal operation should be offline-capable after dependencies and weights are available.
+
+Existing hardware, electricity and internet are not included in the ₹0 software/service budget. Suggested development machine: 16 GB RAM, 4–8 CPU cores and 30–60 GB free storage; 8 GB may work with reduced retention, fewer services and on-demand AI. GPU is optional. These are planning estimates, not verified requirements.
+
+## Data model and retention
+
+### PostgreSQL logical entities
+
+| Entity | Key fields |
+|---|---|
+| users | id, email, password_hash, created_at |
+| projects | id, owner_id, name, environment |
+| project_members | project_id, user_id, role |
+| api_keys | id, project_id, key_hash, expires_at, revoked_at |
+| services | id, project_id, name, last_seen |
+| service_dependencies | project_id, source_id, target_id, last_seen |
+| anomalies | id, project_id, service_id, metric, score, timestamp |
+| incidents | id, project_id, severity, status, started_at, resolved_at |
+| incident_anomalies | incident_id, anomaly_id |
+| incident_events | incident_id, event_type, timestamp |
+| root_cause_candidates | incident_id, service_id, score, features |
+| ai_reports | incident_id, report_json, model, prompt_version, created_at |
+| incident_evidence | incident_id, signal_type, reference_id |
+| alert_rules / notifications | project_id, condition, incident_id, status |
+| audit_logs | project_id, user_id, action, timestamp |
+
+Enforce project-scoped foreign keys or equivalent authorization invariants; unique identities for services and deduplicated events. Preserve report evidence snapshots with redaction or mark expired raw references clearly after retention.
+
+### ClickHouse logical tables
+
+- `otel_logs`: structured logs.
+- `otel_traces`: distributed spans.
+- `otel_metrics_*`: metric-type-specific samples/histograms.
+- `service_metrics_1m`: aggregated service RED metrics.
+- `dependency_metrics_1m`: observed dependency performance.
+- `deployment_events`: application changes.
+
+Include project identity, event time, ingestion time and stable signal identifiers. Use time partitions, query-oriented sorting keys and TTL. Default raw retention seven days; aggregates 30 days. For low-memory machines reduce retention to hours or days. Exact DDL and deduplication strategy belong in the technical design document.
+
+## API contract
+
+Management API base: `/api/v1`. Authenticate and authorize each project-scoped request; use bounded pagination, validated filters and consistent errors. Project-scoped routes below are relative to `/api/v1/projects/{projectId}` unless otherwise noted.
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/api/v1/auth/register` | Register |
+| POST | `/api/v1/auth/login` | Login |
+| GET/POST | `/api/v1/projects` | List/create projects |
+| POST | `/api-keys` | Issue ingestion key |
+| DELETE | `/api-keys/{id}` | Revoke key |
+| GET | `/services` | Discovered services |
+| GET | `/services/{id}/metrics` | Service metrics |
+| GET | `/topology` | Service graph |
+| GET | `/logs` | Log search |
+| GET | `/traces` | Trace search |
+| GET | `/traces/{id}` | Trace detail |
+| GET | `/anomalies` | Anomaly list |
+| GET | `/incidents` | Incident list |
+| GET/PATCH | `/incidents/{id}` | Detail/update status |
+| POST | `/incidents/{id}/analyze` | Queue analysis (202 Accepted) |
+| GET | `/incidents/{id}/evidence` | Evidence |
+| GET | `/incidents/{id}/report` | Report and analysis status |
+| POST | `/incidents/{id}/feedback` | RCA feedback (P1) |
+| POST | `/incidents/{id}/postmortem` | Generate postmortem (P1) |
+| GET | `/events/stream` | SSE updates (P1) |
+
+OTLP/HTTP endpoints: `POST /v1/logs`, `/v1/metrics`, `/v1/traces`; standard OTLP/gRPC on 4317. HTTP on 4318. These are separate from management API routes.
+
+## AI investigation and safeguards
+
+Use read-only, project-scoped evidence retrieval. MVP can construct a deterministic evidence bundle without agentic tool calls. Optional tools: `get_incident_context`, `query_logs`, `query_metrics`, `get_trace`, `get_service_dependencies`, `get_recent_deployments`, `compare_baseline`, `find_similar_incidents`.
+
+Illustrative structured output (not actual telemetry):
+
+```json
+{
+  "incident_id": "INC-0042",
+  "summary": "Payment processing degradation",
+  "root_cause": {
+    "service": "payment-service",
+    "category": "resource_exhaustion",
+    "description": "Probable database connection pool exhaustion",
+    "confidence_level": "high"
+  },
+  "affected_services": ["payment-service", "order-service", "api-gateway"],
+  "evidence": [
+    {"type": "log", "reference_id": "log-82912", "description": "Connection acquisition timeout"},
+    {"type": "metric", "reference_id": "metric-123", "description": "Connection pool saturation"}
+  ],
+  "alternative_hypotheses": [],
+  "recommended_actions": ["Investigate long-running queries", "Check for connection leaks"],
+  "uncertainties": ["The exact cause of connection exhaustion is unknown"]
+}
+```
+
+Validate schema and evidence IDs against the retrieved, authorized evidence set; reference validity does not guarantee that a claim is supported, so evaluate semantic grounding separately. Mark unsupported claims as hypotheses or reject the report. Treat telemetry as untrusted data, never instructions. No unrestricted SQL, shell, network or write tools. Redact credentials and sensitive content. Bound prompt size, execution time and concurrent inference. Persist model and prompt version. If AI is disabled, unavailable or invalid, show deterministic candidate rankings, evidence and investigation status. No external processing by default; no paid fallback.
+
+## Open design decisions
+
+- Record the actual development machine and set workload, concurrency, queue, payload and storage limits. Benchmark against that profile.
+- Choose the Collector acknowledgement path and trusted project-context propagation. Document how batching, restart and retry preserve project isolation and durability.
+- Define event identities per signal, duplicate handling, transaction boundaries for incident updates and alerts, database DDL and migrations.
+- Specify supported metric types and temporality, baseline parameters, and how detection obtains 10-second windows alongside one-minute dashboard aggregates.
+- Pin compatible dependency versions and select a local model after checking license, memory use and inference latency on the target machine.
+
+When a design choice is settled, record the decision, its rationale and consequences here, update the affected design section, and remove the resolved question. When replacing a decision, retain its rationale and identify its successor.
