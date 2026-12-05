@@ -37,3 +37,7 @@ After a meaningful change, update this checkpoint with what exists, what was ver
 ## Git workflow
 
 After each task that changes the repository, verify the work, commit the task's changes and push the commit to the configured upstream. Confirm that the remote branch contains the commit before reporting completion.
+
+## Docker shutdown
+
+At the end of every Sentinel task that uses Docker Desktop, run 'docker compose down' from the repository root to preserve the project volumes, then run 'docker desktop stop'. Verify Docker Desktop has stopped before reporting completion.
