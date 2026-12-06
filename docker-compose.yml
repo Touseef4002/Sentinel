@@ -1,6 +1,33 @@
 name: sentinel
 
+x-demo: &demo
+  build: ./demo
+  image: sentinel-demo:local
+  profiles: [demo]
+  healthcheck:
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/healthz', timeout=2).close()"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+
 services:
+  gateway:
+    <<: *demo
+    environment:
+      OTEL_SERVICE_NAME: gateway
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  orders:
+    <<: *demo
+    environment:
+      OTEL_SERVICE_NAME: orders
+
+  payments:
+    <<: *demo
+    environment:
+      OTEL_SERVICE_NAME: payments
+
   postgres:
     image: postgres:17.6-alpine
     environment:

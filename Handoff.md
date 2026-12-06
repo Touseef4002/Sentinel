@@ -8,13 +8,15 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-The project is in week 1 setup. PRD v1.1 is final. Its review established pre-persistence redaction, durable OTLP acknowledgement, replay-safe P0 incident updates, distinct handling of zero traffic and missing observations, and separate evaluation of service rank and failure mechanism. The roadmap now includes an early cascading fault paired with a healthy control.
+Week 1 is complete. Week 2 starts with authenticated ingestion. PRD v1.1 is final. Its review established pre-persistence redaction, durable OTLP acknowledgement, replay-safe P0 incident updates, distinct handling of zero traffic and missing observations, and separate evaluation of service rank and failure mechanism. The roadmap now includes an early cascading fault paired with a healthy control.
 
-The repository now has a [local quickstart](README.md), Compose services for PostgreSQL, ClickHouse and NATS JetStream, readiness checks, persistent volumes and a Git-ignored credential file. The Compose stack can be started on demand for integration work. The management API, ingestion pipeline and instrumented demo are pending.
+The repository now has a [local quickstart](README.md), Compose services for PostgreSQL, ClickHouse and NATS JetStream, readiness checks, persistent volumes and a Git-ignored credential file. The Compose stack can be started on demand for integration work. The optional demo profile adds gateway, orders and payments. The management API and ingestion pipeline are pending.
 
 The Windows development host reports about 15.6 GiB RAM and 20 logical processors. Container resource limits and workload capacity still need measurement. Verified that `docker compose config --quiet` succeeds with local credentials and that `git check-ignore .env` excludes the credential file. On this host, `docker compose up -d --wait` brought all three services to healthy. The stack was then stopped with `docker compose down`, preserving its volumes.
 
 The GitGuardian-reported PostgreSQL assignment in the initial commit contained a Compose substitution and error message. PostgreSQL now reads a Compose-mounted secret from the same local credential source. Verified all three readiness checks and a password-authenticated TCP query against the existing PostgreSQL volume. GitGuardian dashboard status requires a separate check.
+
+Verified the demo on this host with `docker compose build gateway`, `docker compose --profile demo up -d --wait` and `python demo/smoke.py`. All six services were healthy. One checkout produced five linked spans. Stopping payments produced HTTP 502 at the gateway. Restarting payments restored successful checkout and the smoke test passed again. Spans currently go to container output.
 
 ## Constraints and evaluation context
 
@@ -27,7 +29,7 @@ The GitGuardian-reported PostgreSQL assignment in the initial commit contained a
 ## Next work
 
 1. Settle the first ingestion design decisions in Architecture.md, particularly the acknowledgement boundary, trusted project context and stable identities.
-2. Add the instrumented demo skeleton and its smoke test to the week 1 quickstart.
+2. Connect the demo exporter to authenticated OTLP ingress and verify project identity survives batching.
 3. Build authenticated ingestion and storage in week 2. Verify that restart after acknowledgement preserves accepted records and that the sensitive-field marker stays out of all durable paths.
 
 ## Keeping this handoff current
@@ -40,4 +42,4 @@ After each task that changes the repository, verify the work, commit the task's 
 
 ## Docker shutdown
 
-At the end of every Sentinel task that uses Docker Desktop, run 'docker compose down' from the repository root to preserve the project volumes, then run 'docker desktop stop'. Verify Docker Desktop has stopped before reporting completion.
+At the end of every Sentinel task that uses Docker Desktop, run `docker compose --profile demo down` from the repository root to preserve the project volumes, then run `docker desktop stop`. Verify Docker Desktop has stopped before reporting completion.

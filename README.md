@@ -20,6 +20,20 @@ All three services should report healthy. The containers communicate on the proj
 
 Use `docker compose logs --tail=50 SERVICE` to inspect startup errors, substituting the service name. Use `docker compose down` to stop the stack and keep its named volumes.
 
+## Run the checkout demo
+
+With the same local credentials, build the shared image and start the demo profile. The smoke test uses Python 3 on the host (use `python3` on Linux if needed).
+
+```sh
+docker compose build gateway
+docker compose --profile demo up -d --wait
+python demo/smoke.py
+```
+
+The test calls `GET http://127.0.0.1:8080/checkout` and checks that its trace contains five linked OpenTelemetry spans across gateway, orders and payments. The gateway is bound to loopback. Orders and payments are reachable inside the Compose network. To inspect the trace records, run `docker compose logs gateway orders payments`.
+
+Finish with `docker compose --profile demo down` to stop all six services and retain database volumes. On Docker Desktop, close it with `docker desktop stop`.
+
 ## Project documents
 
 - [PRD.md](PRD.md) defines product scope and acceptance criteria.

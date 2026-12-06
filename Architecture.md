@@ -17,7 +17,13 @@ This is the canonical technical design and architectural decision record for the
 
 ## Local development stack
 
-The first implemented component is [docker-compose.yml](docker-compose.yml). It pins the three infrastructure images, enables JetStream file storage, and keeps each service's data in its own named volume. Database credentials come from a Git-ignored local environment file. Compose mounts the PostgreSQL password as a service-scoped secret. The PostgreSQL image reads its file through POSTGRES_PASSWORD_FILE. All three services stay on the Compose network with no published host ports. This keeps an unauthenticated NATS listener private to the development stack. Readiness checks cover PostgreSQL connections, a ClickHouse query and JetStream availability.
+The first implemented component is [docker-compose.yml](docker-compose.yml). It pins the three infrastructure images, enables JetStream file storage, and keeps each service's data in its own named volume. Database credentials come from a Git-ignored local environment file. Compose mounts the PostgreSQL password as a service-scoped secret. The PostgreSQL image reads its file through POSTGRES_PASSWORD_FILE. All three infrastructure services stay on the Compose network with no published host ports. This keeps an unauthenticated NATS listener private to the development stack. Readiness checks cover PostgreSQL connections, a ClickHouse query and JetStream availability.
+
+## Instrumented checkout demo
+
+The optional Compose demo profile runs three processes from one Python image. Gateway calls orders, which calls payments. Each process sets its own OpenTelemetry service name. The gateway exposes checkout on loopback port 8080. Each inbound checkout hop creates a server span and each outbound call creates a client span. W3C trace context travels in HTTP headers. Health probes use a separate route.
+
+For week 1, the SDK writes completed spans to container output as JSON. This makes trace continuity observable before the authenticated OTLP endpoint exists. The smoke test uses the trace ID returned by checkout and checks all five spans and their parent IDs beginning at the root. In week 2, connect the demo to authenticated ingestion.
 
 ## Detection, correlation and ranking
 
