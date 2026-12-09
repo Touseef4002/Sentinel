@@ -8,15 +8,15 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Week 1 is complete. Week 2 starts with authenticated ingestion. PRD v1.1 is final. Its review established pre-persistence redaction, durable OTLP acknowledgement, replay-safe P0 incident updates, distinct handling of zero traffic and missing observations, and separate evaluation of service rank and failure mechanism. The roadmap now includes an early cascading fault paired with a healthy control.
+Weeks 1 and 2 are complete. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
 
-The repository now has a [local quickstart](README.md), Compose services for PostgreSQL, ClickHouse and NATS JetStream, readiness checks, persistent volumes and a Git-ignored credential file. The Compose stack can be started on demand for integration work. The optional demo profile adds gateway, orders and payments. The management API and ingestion pipeline are pending.
+Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
-The Windows development host reports about 15.6 GiB RAM and 20 logical processors. Container resource limits and workload capacity still need measurement. Verified that `docker compose config --quiet` succeeds with local credentials and that `git check-ignore .env` excludes the credential file. On this host, `docker compose up -d --wait` brought all three services to healthy. The stack was then stopped with `docker compose down`, preserving its volumes.
+- Go unit tests cover nested configured redaction, project scoping and invalid span identity. A live gRPC test with storage paused rejected a missing key, then inspected the accepted redacted log directly in JetStream.
+- `python demo/smoke.py` verified all five linked spans in ClickHouse, correlated logs for each service, and fresh counters and histograms from the authenticated HTTP/protobuf demo.
+- `python demo/recovery.py` verified HTTP/JSON key rejection and a broker outage returning 503. An acknowledged batch stayed queued while storage was stopped, survived a forced broker process kill and restart and arrived with the credential-derived project and a redacted attribute. Replaying it produced one logical row.
 
-The GitGuardian-reported PostgreSQL assignment in the initial commit contained a Compose substitution and error message. PostgreSQL now reads a Compose-mounted secret from the same local credential source. Verified all three readiness checks and a password-authenticated TCP query against the existing PostgreSQL volume. GitGuardian dashboard status requires a separate check.
-
-Verified the demo on this host with `docker compose build gateway`, `docker compose --profile demo up -d --wait` and `python demo/smoke.py`. All six services were healthy. One checkout produced five linked spans. Stopping payments produced HTTP 502 at the gateway. Restarting payments restored successful checkout and the smoke test passed again. Spans currently go to container output.
+Performance benchmarks, operating-system crash testing, user authentication and the dashboard are pending. The historical GitGuardian alert for the former Compose substitution was addressed with a PostgreSQL secret mount; its dashboard status remains unverified.
 
 ## Constraints and evaluation context
 
@@ -28,9 +28,9 @@ Verified the demo on this host with `docker compose build gateway`, `docker comp
 
 ## Next work
 
-1. Settle the first ingestion design decisions in Architecture.md, particularly the acknowledgement boundary, trusted project context and stable identities.
-2. Connect the demo exporter to authenticated OTLP ingress and verify project identity survives batching.
-3. Build authenticated ingestion and storage in week 2. Verify that restart after acknowledgement preserves accepted records and that the sensitive-field marker stays out of all durable paths.
+1. Build the week 3 project-scoped dashboard, log explorer and trace explorer on the deduplicated telemetry view. Implement user/project authorization before exposing those reads.
+2. Capture the labeled cascading fault and matched healthy control with independent ground truth for week 4.
+3. Validate event-time query bounds, pagination and the seven-day retention assumptions on the actual development workload.
 
 ## Keeping this handoff current
 

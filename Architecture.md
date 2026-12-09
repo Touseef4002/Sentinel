@@ -8,8 +8,8 @@ This is the canonical technical design and architectural decision record for the
 |---|---|
 | Derive project identity at authenticated OTLP ingress and preserve it through queues, storage, queries and evidence retrieval. | Payload attributes are supplied by applications. Every subsequent operation needs a trusted project scope. |
 | Apply configured redaction before any durable write or diagnostic output containing telemetry. | Collector queues, JetStream, retry and dead-letter paths, databases and AI bundles can all retain sensitive fields. |
-| Return OTLP success only after a restart-safe handoff on the same disk. | Ingress must wait for JetStream persistence or durably queue redacted records and own retries. If neither handoff is available, return a retryable failure. The specific acknowledgement path remains open. |
-| Deliver at least once and preserve stable identities across retries. | Processing a replay must preserve telemetry counts, incident history and notification counts. The identity scheme and atomic write boundaries still need design. |
+| Return OTLP success only after a restart-safe handoff on the same disk. | The receiver waits for every JetStream file publish acknowledgement with sync_interval set to always. Queue exhaustion or broker failure returns a retryable error. |
+| Deliver at least once and preserve stable identities across retries. | Processing a replay must preserve telemetry counts, incident history and notification counts. The telemetry view deduplicates by project, signal and record identity. Incident and notification transactions are future work. |
 | Separate analytical telemetry in ClickHouse from transactional project and incident state in PostgreSQL. | Search and aggregation use time-oriented tables. Project authorization and incident lifecycle require consistent state across related records. |
 | Model observed dependencies as caller to callee. | RCA can follow caller symptoms toward an affected dependency. Sampled or missing spans make the observed graph incomplete. |
 | Keep detection, incident correlation and candidate ranking deterministic. Run local inference asynchronously against bounded evidence. | Evidence and candidate rankings remain available when the model is disabled, times out or produces invalid output. |
@@ -23,7 +23,16 @@ The first implemented component is [docker-compose.yml](docker-compose.yml). It 
 
 The optional Compose demo profile runs three processes from one Python image. Gateway calls orders, which calls payments. Each process sets its own OpenTelemetry service name. The gateway exposes checkout on loopback port 8080. Each inbound checkout hop creates a server span and each outbound call creates a client span. W3C trace context travels in HTTP headers. Health probes use a separate route.
 
-For week 1, the SDK writes completed spans to container output as JSON. This makes trace continuity observable before the authenticated OTLP endpoint exists. The smoke test uses the trace ID returned by checkout and checks all five spans and their parent IDs beginning at the root. In week 2, connect the demo to authenticated ingestion.
+The demo SDK batches traces and correlated logs over OTLP/HTTP and exports a request counter and latency histogram per service. Its key is mounted as a Compose secret. The demo network reaches the receiver and has no direct route to JetStream or either database.
+
+## Week 2 ingestion contract
+
+- One Go binary supplies the OTLP receiver and a separately restartable storage worker. The receiver uses the Collector pdata codecs directly for HTTP JSON/protobuf and gRPC. Keeping authentication, redaction and publish acknowledgement in one process avoids an additional Collector queue. Local endpoints bind to loopback.
+- The local operator maps SHA-256 digests of high-entropy bearer keys to projects. Only the receiver gets the digest registry. Each queued row carries its authenticated project. Redaction replaces configured attribute values recursively in resources, scopes, records, nested key-value bodies and exemplars before queueing. Free-text bodies are outside the attribute matcher.
+- Each request is limited to 4 MiB of decoded transport data, 10,000 records and 16 MiB of normalized payload. Up to eight exports enter processing concurrently. The receiver validates and divides rows into batches of at most 768 KiB. Both streams use disk storage and reject new writes at 256 MiB. A retry following partial publication may redeliver earlier batches.
+- The durable CLICKHOUSE consumer acknowledges each batch after ClickHouse accepts its insert with part and directory fsync enabled. Temporary storage failures are retried. After five deliveries with HTTP 400, the worker copies the redacted batch to the DEAD stream and waits for its publish acknowledgement before acknowledging the original. Broker monitoring on the internal network exposes pending stream messages.
+- The physical table is telemetry_raw. Query the telemetry view, which uses FINAL to apply replacement immediately. Columns expose project, signal, service, trace/span IDs, event and receipt nanoseconds. Payload retains OTLP resource, scope and record metadata. Each metric point retains its histogram or counter and aggregation temporality. Raw records have a seven-day event-time TTL.
+- Span identity uses trace and span IDs. Logs and metric points use a SHA-256 digest of their serialized redacted content, including resource and scope, independent of request batching. Identical same-time logs with identical metadata collapse; changing attribute order or the redaction policy can change a content-derived ID. The sender must preserve timestamps across retries. Aggregates and incident-side idempotency remain future work.
 
 ## Detection, correlation and ranking
 
@@ -35,12 +44,11 @@ Correlate anomalies within the project using time, graph proximity and shared ev
 
 ```mermaid
 flowchart TD
-    A[Instrumented demo and user services] --> B[Authenticated OTLP ingress / OTel Collector]
-    B --> C[Go ingestion publisher]
+    A[Instrumented demo and user services] --> C[Authenticated Go OTLP receiver and publisher]
     C --> D[NATS JetStream]
     D --> E[Storage worker]
-    D --> F[Topology worker]
-    D --> G[Detection worker]
+    H --> F[Planned topology worker]
+    H --> G[Planned detection worker]
     E --> H[(ClickHouse telemetry)]
     F --> I[(PostgreSQL state)]
     G --> J[Incident correlation and RCA]
@@ -56,7 +64,7 @@ flowchart TD
     M --> N[Next.js dashboard / SSE]
 ```
 
-Logical components need not be separately deployed. For MVP, consolidate Go ingestion, storage, topology and API into a small number of processes. Use an OTel Collector configuration that preserves authenticated project context and exports OTLP to the ingestion service; avoid exposing an unauthenticated bypass. Persist incident state and job outcomes; use durable consumers and bounded retry with dead-letter handling. AI investigation is asynchronous, with timeout and deterministic fallback.
+Logical components need not be separately deployed. For MVP, consolidate Go ingestion, storage, topology and API into a small number of processes. A future external Collector must propagate the sender credential to the authenticated receiver and preserve the documented acknowledgement boundary. Persist incident state and job outcomes; use durable consumers and bounded retry with dead-letter handling. AI investigation is asynchronous, with timeout and deterministic fallback.
 
 ## Technology stack and operating constraints
 
@@ -114,7 +122,7 @@ Enforce project-scoped foreign keys or equivalent authorization invariants; uniq
 - `dependency_metrics_1m`: observed dependency performance.
 - `deployment_events`: application changes.
 
-Include project identity, event time, ingestion time and stable signal identifiers. Use time partitions, query-oriented sorting keys and TTL. Default raw retention seven days; aggregates 30 days. For low-memory machines reduce retention to hours or days. Exact DDL and deduplication strategy belong in the technical design document.
+Include project identity, event time, ingestion time and stable signal identifiers. Use time partitions, query-oriented sorting keys and TTL. Default raw retention seven days; aggregates 30 days. For low-memory machines reduce retention to hours or days. Week 2 stores all three signals in the shared telemetry view described above. The signal-specific tables and aggregate tables here describe the target schema.
 
 ## API contract
 
@@ -177,8 +185,7 @@ Validate schema and evidence IDs against the retrieved, authorized evidence set;
 ## Open design decisions
 
 - Record the actual development machine and set workload, concurrency, queue, payload and storage limits. Benchmark against that profile.
-- Choose the Collector acknowledgement path and trusted project-context propagation. Document how batching, restart and retry preserve project isolation and durability.
-- Define event identities per signal, duplicate handling, transaction boundaries for incident updates and alerts, database DDL and migrations.
+- Define transaction boundaries for incident updates and alerts, and migrations for project management and telemetry aggregates.
 - Specify supported metric types and temporality, baseline parameters, and how detection obtains 10-second windows alongside one-minute dashboard aggregates.
 - Pin compatible dependency versions and select a local model after checking license, memory use and inference latency on the target machine.
 

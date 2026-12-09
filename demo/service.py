@@ -1,6 +1,8 @@
 """One checkout request passes through gateway, orders and payments."""
 import json
 import os
+import time
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -8,15 +10,35 @@ from urllib.request import Request, urlopen
 from opentelemetry import propagate, trace
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import SpanKind, Status, StatusCode
+
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk._logs import LoggerProvider
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 
 service = os.environ["OTEL_SERVICE_NAME"]
 routes = {"gateway": "/checkout", "orders": "/orders", "payments": "/payments"}
 next_service = {"gateway": "orders", "orders": "payments"}.get(service)
-provider = TracerProvider(resource=Resource.create({"service.name": service}))
-exporter = ConsoleSpanExporter(formatter=lambda span: span.to_json(indent=None) + "\n")
-provider.add_span_processor(SimpleSpanProcessor(exporter))
+resource = Resource.create({"service.name": service})
+headers = {"Authorization": "Bearer " + Path("/run/secrets/demo_key").read_text().strip()}
+endpoint = "http://ingress:4318/v1/"
+provider = TracerProvider(resource=resource)
+provider.add_span_processor(BatchSpanProcessor(
+    OTLPSpanExporter(endpoint=endpoint + "traces", headers=headers), schedule_delay_millis=500))
+reader = PeriodicExportingMetricReader(
+    OTLPMetricExporter(endpoint=endpoint + "metrics", headers=headers), export_interval_millis=5000)
+meter = MeterProvider(resource=resource, metric_readers=[reader]).get_meter("sentinel.demo")
+requests = meter.create_counter("http.server.requests")
+duration = meter.create_histogram("http.server.duration", unit="s")
+logs = LoggerProvider(resource=resource)
+logs.add_log_record_processor(BatchLogRecordProcessor(
+    OTLPLogExporter(endpoint=endpoint + "logs", headers=headers), schedule_delay_millis=500))
+logger = logs.get_logger("sentinel.demo")
 trace.set_tracer_provider(provider)
 tracer = trace.get_tracer("sentinel.demo")
 
@@ -31,6 +53,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
             return
 
+        start = time.monotonic()
         status = 200
         with tracer.start_as_current_span(
             self.path, context=propagate.extract(self.headers), kind=SpanKind.SERVER
@@ -49,6 +72,10 @@ class Handler(BaseHTTPRequestHandler):
                 span.set_status(Status(StatusCode.ERROR))
                 status = 502
             span.set_attribute("http.response.status_code", status)
+            labels = {"http.route": self.path, "http.response.status_code": status}
+            requests.add(1, labels)
+            duration.record(time.monotonic() - start, labels)
+            logger.emit(body="checkout request completed", attributes=labels)
             body = json.dumps({
                 "status": "ok" if status == 200 else "downstream unavailable",
                 "trace_id": format(span.get_span_context().trace_id, "032x"),

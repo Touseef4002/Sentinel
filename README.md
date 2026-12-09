@@ -8,15 +8,17 @@ Use Docker Engine with Linux containers and the Compose plugin. Run commands fro
 
 1. On a fresh checkout, copy `.env.example` to `.env` with `cp .env.example .env` (Linux/WSL) or `Copy-Item .env.example .env` (PowerShell).
 2. Set each password in `.env` to a different random value. Use the existing file on subsequent starts. PostgreSQL initializes its password on first startup, so keep that value with the volume.
-3. Validate the configuration and start the services.
+3. Run `python scripts/init_ingestion.py` once to provision a random demo key and its digest in the ignored .env file. Existing week 1 checkouts can run this directly. Use Python 3 on the host.
+4. Validate, build and start the services.
 
 ```sh
 docker compose config --quiet
+docker compose build ingress
 docker compose up -d --wait
 docker compose ps
 ```
 
-All three services should report healthy. The containers communicate on the project network. To open a database shell from the host, use `docker compose exec postgres psql -U sentinel -d sentinel` or `docker compose exec clickhouse clickhouse-client --user sentinel --ask-password --database sentinel`.
+Check readiness for both databases, JetStream and ingress, and that the storage worker is running. The containers communicate on the project network. To open a database shell from the host, use `docker compose exec postgres psql -U sentinel -d sentinel` or `docker compose exec clickhouse clickhouse-client --user sentinel --ask-password --database sentinel`.
 
 Use `docker compose logs --tail=50 SERVICE` to inspect startup errors, substituting the service name. Use `docker compose down` to stop the stack and keep its named volumes.
 
@@ -30,9 +32,17 @@ docker compose --profile demo up -d --wait
 python demo/smoke.py
 ```
 
-The test calls `GET http://127.0.0.1:8080/checkout` and checks that its trace contains five linked OpenTelemetry spans across gateway, orders and payments. The gateway is bound to loopback. Orders and payments are reachable inside the Compose network. To inspect the trace records, run `docker compose logs gateway orders payments`.
+The test calls `GET http://127.0.0.1:8080/checkout` and checks that its trace contains five linked OpenTelemetry spans across gateway, orders and payments. The test reads ClickHouse, verifies each server span has a linked log, and checks for fresh request counts and latency histograms. The gateway binds to loopback. Orders and payments stay inside the demo network.
 
-Finish with `docker compose --profile demo down` to stop all six services and retain database volumes. On Docker Desktop, close it with `docker desktop stop`.
+Run `python demo/recovery.py` on the local stack to test invalid credentials, forged project attributes, redaction, broker outage, restart and replay. It briefly stops storage and NATS, then restores them.
+
+Finish with `docker compose --profile demo down` to stop the stack and retain database volumes. On Docker Desktop, close it with `docker desktop stop`.
+
+## Send telemetry
+
+Point an OTLP SDK at `http://127.0.0.1:4318` for HTTP/protobuf or `127.0.0.1:4317` for plaintext local gRPC. Set the exporter header `Authorization: Bearer <ingestion key>`. For HTTP JSON or protobuf send POST requests to `/v1/logs`, `/v1/metrics` or `/v1/traces`.
+
+For additional local projects, generate independent random keys of at least 32 bytes and add their lowercase SHA-256 hex digests to the PROJECT_KEYS JSON object in .env, with the project name as the value. Remove a digest to revoke a key. Apply registry or REDACT_KEYS changes with `docker compose up -d --force-recreate ingress`. Keep plaintext keys private. Inspect accepted records through the ClickHouse `sentinel.telemetry` view and filter by project.
 
 ## Project documents
 

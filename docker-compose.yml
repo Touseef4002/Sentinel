@@ -4,6 +4,10 @@ x-demo: &demo
   build: ./demo
   image: sentinel-demo:local
   profiles: [demo]
+  networks: [clients]
+  depends_on:
+    ingress: {condition: service_healthy}
+  secrets: [demo_key]
   healthcheck:
     test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8080/healthz', timeout=2).close()"]
     interval: 5s
@@ -27,6 +31,36 @@ services:
     <<: *demo
     environment:
       OTEL_SERVICE_NAME: payments
+
+  ingress:
+    build: ./apps/ingestion
+    image: sentinel-ingestion:local
+    restart: on-failure
+    networks: [default, clients]
+    environment:
+      PROJECT_KEYS: ${PROJECT_KEYS:?Run python scripts/init_ingestion.py}
+      REDACT_KEYS: ${REDACT_KEYS:-}
+    depends_on:
+      nats: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4318/healthz"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  storage:
+    image: sentinel-ingestion:local
+    pull_policy: never
+    command: [worker]
+    restart: on-failure
+    depends_on:
+      ingress: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+    environment:
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set ClickHouse credentials}
 
   postgres:
     image: postgres:17.6-alpine
@@ -60,9 +94,10 @@ services:
 
   nats:
     image: nats:2.11.8-alpine
-    command: ["-js", "-sd", "/data", "-m", "8222"]
+    command: ["-c", "/etc/nats/sentinel.conf"]
     volumes:
       - nats-data:/data
+      - ./apps/ingestion/nats.conf:/etc/nats/sentinel.conf:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
       interval: 5s
@@ -74,6 +109,11 @@ volumes:
   clickhouse-data:
   nats-data:
 
+networks:
+  clients:
+
 secrets:
+  demo_key:
+    environment: DEMO_INGEST_KEY
   postgres_password:
     environment: POSTGRES_PASSWORD
