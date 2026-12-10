@@ -15,6 +15,23 @@ x-demo: &demo
     retries: 12
 
 services:
+  web:
+    build: ./apps/web
+    ports:
+      - "127.0.0.1:3000:3000"
+    secrets: [postgres_password]
+    environment:
+      WEB_CLICKHOUSE_PASSWORD: ${WEB_CLICKHOUSE_PASSWORD:?Run python scripts/init_ingestion.py}
+    depends_on:
+      postgres: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+      storage: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   gateway:
     <<: *demo
     environment:
@@ -81,11 +98,13 @@ services:
   clickhouse:
     image: clickhouse/clickhouse-server:25.8.3.66
     environment:
+      WEB_CLICKHOUSE_PASSWORD: ${WEB_CLICKHOUSE_PASSWORD:?Run python scripts/init_ingestion.py}
       CLICKHOUSE_DB: sentinel
       CLICKHOUSE_USER: sentinel
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
     volumes:
       - clickhouse-data:/var/lib/clickhouse
+      - ./apps/web/reader.xml:/etc/clickhouse-server/users.d/web-reader.xml:ro
     healthcheck:
       test: ["CMD-SHELL", "clickhouse-client --user sentinel --password \"$$CLICKHOUSE_PASSWORD\" --database sentinel --query 'SELECT 1'"]
       interval: 5s

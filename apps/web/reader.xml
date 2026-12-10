@@ -1,0 +1,15 @@
+<clickhouse>
+  <profiles><web_readonly><readonly>1</readonly><max_execution_time>8</max_execution_time><max_result_bytes>4194304</max_result_bytes></web_readonly></profiles>
+  <users>
+    <sentinel_web>
+      <password from_env="WEB_CLICKHOUSE_PASSWORD"/>
+      <networks><ip>::/0</ip></networks>
+      <profile>web_readonly</profile>
+      <quota>default</quota>
+      <grants>
+        <query>GRANT SELECT ON sentinel.telemetry</query>
+        <query>GRANT SELECT ON sentinel.telemetry_raw</query>
+      </grants>
+    </sentinel_web>
+  </users>
+</clickhouse>

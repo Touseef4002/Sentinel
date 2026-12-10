@@ -1,0 +1,128 @@
+// Run from the repository root after demo/capture.py with the Compose demo running.
+import assert from 'node:assert/strict';
+import { randomUUID, randomBytes } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { chromium } from 'playwright-core';
+
+const base = 'http://127.0.0.1:3000';
+const run = JSON.parse(
+  readFileSync(process.argv[2] || 'evaluations/week3.json'),
+).runs.find((r) => r.label === 'cascade');
+const testID = randomUUID(),
+  password = randomBytes(24).toString('hex');
+const browser = await chromium.launch({
+  executablePath: process.env.BROWSER_PATH || undefined,
+  channel: process.env.BROWSER_PATH ? undefined : 'msedge',
+  headless: true,
+});
+const owner = testID + '@demo.test',
+  outsider = testID + '@other.test';
+async function register(email, project) {
+  const ctx = await browser.newContext(),
+    page = await ctx.newPage();
+  await page.goto(base + '/login?mode=register');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByText('Project access required').waitFor();
+  execFileSync(process.env.PYTHON || 'python', [
+    'scripts/grant_project.py',
+    email,
+    project,
+  ]);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('heading', { name: 'Overview' }).waitFor();
+  return page;
+}
+try {
+  const page = await register(owner, 'demo'),
+    other = await register(outsider, 'separate');
+  const end = Number(BigInt(run.end_ns) / 1000000n);
+  const scope = new URLSearchParams({
+    project: 'demo',
+    minutes: '15',
+    end: String(end),
+  });
+  await page.goto(base + '/dashboard?' + scope);
+  await page.getByRole('cell', { name: 'payments', exact: true }).waitFor();
+  await page.getByRole('link', { name: 'Log explorer' }).click();
+  await page.getByLabel('Severity').selectOption('17');
+  await page.getByLabel('Search').fill('checkout failed');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await page.getByText('checkout failed', { exact: true }).first().waitFor();
+  await page.locator('tbody a').first().click();
+  await page.getByRole('heading', { name: 'Span waterfall' }).waitFor();
+  assert.equal(await page.locator('.span').count(), 5);
+  assert.ok((await page.locator('.track .failed').count()) >= 3);
+  assert.equal((await other.goto(page.url())).status(), 404);
+  const wrongProject = new URL(page.url());
+  wrongProject.searchParams.set('project', 'separate');
+  assert.equal((await other.goto(wrongProject.href)).status(), 404);
+  await page.getByRole('link', { name: 'Related logs' }).click();
+  assert.equal(await page.locator('tbody tr').count(), 3);
+  await page.getByRole('link', { name: 'Trace explorer' }).click();
+  await page.getByLabel('Search').fill(run.requests[0].trace_id);
+  await page.getByRole('button', { name: 'Apply' }).click();
+  assert.equal(await page.locator('tbody tr').count(), 1);
+  for (let i = 0; i < 11; i++)
+    assert.equal((await fetch('http://127.0.0.1:8080/checkout')).status, 200);
+  await page.goto(base + '/logs?project=demo');
+  await page
+    .getByRole('link', { name: 'Next', exact: true })
+    .waitFor({ timeout: 5000 })
+    .catch(async () => {
+      await page.reload();
+    });
+  const ids = () =>
+    page
+      .locator('tbody tr')
+      .evaluateAll((rows) => rows.map((row) => row.dataset.record));
+  const first = await ids();
+  await page.getByRole('link', { name: 'Next', exact: true }).click();
+  await page.getByText('Page 2', { exact: true }).waitFor();
+  const second = await ids();
+  assert.ok(second.length && second.every((id) => id && !first.includes(id)));
+  await page.getByRole('link', { name: 'Previous' }).click();
+  await page.getByText('Page 1', { exact: true }).waitFor();
+  assert.ok((await ids()).every((id) => !second.includes(id)));
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  assert.equal(
+    new URL((await page.goto(base + '/dashboard')).url()).pathname,
+    '/login',
+  );
+  console.log(
+    'Verified sign-up/login, dashboard, log filters, trace waterfall, related logs, trace search, two project boundaries, mobile width and logout.',
+  );
+} finally {
+  await browser.close();
+  execFileSync(
+    'docker',
+    [
+      'compose',
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-Xq',
+      '-U',
+      'sentinel',
+      '-d',
+      'sentinel',
+      '-v',
+      'a=' + owner,
+      '-v',
+      'b=' + outsider,
+    ],
+    { input: "DELETE FROM web_users WHERE email IN (:'a',:'b');" },
+  );
+}

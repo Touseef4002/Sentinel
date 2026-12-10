@@ -34,6 +34,16 @@ The demo SDK batches traces and correlated logs over OTLP/HTTP and exports a req
 - The physical table is telemetry_raw. Query the telemetry view, which uses FINAL to apply replacement immediately. Columns expose project, signal, service, trace/span IDs, event and receipt nanoseconds. Payload retains OTLP resource, scope and record metadata. Each metric point retains its histogram or counter and aggregation temporality. Raw records have a seven-day event-time TTL.
 - Span identity uses trace and span IDs. Logs and metric points use a SHA-256 digest of their serialized redacted content, including resource and scope, independent of request batching. Identical same-time logs with identical metadata collapse; changing attribute order or the redaction policy can change a content-derived ID. The sender must preserve timestamps across retries. Aggregates and incident-side idempotency remain future work.
 
+## Week 3 investigation workspace
+
+Next.js serves the local browser workspace on loopback port 3000. Its server-rendered pages share one project authorization and query path. The initial UI uses React, JavaScript and CSS. The web process handles the first read interface. The separate management API remains planned.
+
+Registration stores bcrypt password hashes in PostgreSQL. Sign-in issues a random 12-hour token. PostgreSQL stores its digest and the browser receives an HTTP-only, same-site cookie. Local POST forms require a matching origin. Logout deletes the session. Project read membership requires a separate operator grant to a registered user. Ingestion keys authorize writes only.
+
+Every explorer request checks the session and current membership before querying ClickHouse. Queries use the deduplicated telemetry view, an authorized project parameter, typed filters and a bounded event-time range. The reader has select grants on the view and its underlying table. Its read-only profile caps execution time and result size. Pagination seeks forward or backward from the boundary timestamp and record ID in pages of 30 rows and carries the window end time across pages. Direct trace links require membership and a matching trace in that project and time window.
+
+Overview summarizes observed server spans. Waterfalls use parent IDs, retain orphan spans, highlight OTLP errors and flag spans exceeding 500 ms. Week 4 will derive RED metrics from counters and histogram distributions. The local demo fault uses a temporary marker inside the payments container. A host-side driver records the fault window and pairs it with an equal-traffic healthy control.
+
 ## Detection, correlation and ranking
 
 Use counter deltas with reset handling and aggregate histogram distributions for service RED metrics. Evaluate each observation against the previous baseline. P0 uses thresholds, rolling Z-scores and EWMA. Qualify traffic drops by historical volume and fresh observations. Missing observations yield unknown health. Healthy traffic surges alone do not open degradation incidents. Initial tuning uses three consecutive abnormal 10-second windows.

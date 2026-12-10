@@ -8,6 +8,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from opentelemetry import propagate, trace
+from opentelemetry._logs import SeverityNumber
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -59,6 +60,9 @@ class Handler(BaseHTTPRequestHandler):
             self.path, context=propagate.extract(self.headers), kind=SpanKind.SERVER
         ) as span:
             try:
+                if service == "payments" and Path("/tmp/sentinel-payment-fault").exists():
+                    status = 503
+                    span.set_status(Status(StatusCode.ERROR))
                 if next_service:
                     route = routes[next_service]
                     with tracer.start_as_current_span(route, kind=SpanKind.CLIENT):
@@ -75,7 +79,8 @@ class Handler(BaseHTTPRequestHandler):
             labels = {"http.route": self.path, "http.response.status_code": status}
             requests.add(1, labels)
             duration.record(time.monotonic() - start, labels)
-            logger.emit(body="checkout request completed", attributes=labels)
+            logger.emit(body="checkout failed" if status >= 500 else "checkout request completed",
+                        severity_number=SeverityNumber.ERROR if status >= 500 else SeverityNumber.INFO, attributes=labels)
             body = json.dumps({
                 "status": "ok" if status == 200 else "downstream unavailable",
                 "trace_id": format(span.get_span_context().trace_id, "032x"),

@@ -8,7 +8,7 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Weeks 1 and 2 are complete. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
+Weeks 1 through 3 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
@@ -16,7 +16,11 @@ Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 - `python demo/smoke.py` verified all five linked spans in ClickHouse, correlated logs for each service, and fresh counters and histograms from the authenticated HTTP/protobuf demo.
 - `python demo/recovery.py` verified HTTP/JSON key rejection and a broker outage returning 503. An acknowledged batch stayed queued while storage was stopped, survived a forced broker process kill and restart and arrived with the credential-derived project and a redacted attribute. Replaying it produced one logical row.
 
-Performance benchmarks, operating-system crash testing, user authentication and the dashboard are pending. The historical GitGuardian alert for the former Compose substitution was addressed with a PostgreSQL secret mount; its dashboard status remains unverified.
+The local Next.js workspace provides registration, login, project selection, time and service filters, log search and trace waterfalls. Run the credential initializer on existing checkouts. Each new account needs an explicit project membership from the operator.
+
+Verified the production Compose build and the browser flow with two temporary accounts. A project member could find a failed checkout, inspect its five spans and return to its three logs. An unrelated account received 404 both for the original project URL and for the trace ID under its own project. The browser test also verified consecutive log pages, the return to the original page, mobile width and logout. The development capture in evaluations/week3.json contains three healthy HTTP 200s and three HTTP 502 cascades with payments as the independently injected origin, 30 spans and measured metric points.
+
+Performance benchmarks and operating-system crash testing are pending. The historical GitGuardian alert for the former Compose substitution was addressed with a PostgreSQL secret mount; its dashboard status remains unverified.
 
 ## Constraints and evaluation context
 
@@ -28,9 +32,9 @@ Performance benchmarks, operating-system crash testing, user authentication and 
 
 ## Next work
 
-1. Build the week 3 project-scoped dashboard, log explorer and trace explorer on the deduplicated telemetry view. Implement user/project authorization before exposing those reads.
-2. Capture the labeled cascading fault and matched healthy control with independent ground truth for week 4.
-3. Validate event-time query bounds, pagination and the seven-day retention assumptions on the actual development workload.
+1. Week 4: discover service nodes and directed dependencies and build the topology view.
+2. Compute RED metrics from reset-aware counter deltas and merged histogram distributions. Compare the payment fault with its matched healthy run.
+3. Verify missing-data health states. Reserve separate runs for held-out evaluation.
 
 ## Keeping this handoff current
 

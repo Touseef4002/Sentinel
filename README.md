@@ -8,12 +8,12 @@ Use Docker Engine with Linux containers and the Compose plugin. Run commands fro
 
 1. On a fresh checkout, copy `.env.example` to `.env` with `cp .env.example .env` (Linux/WSL) or `Copy-Item .env.example .env` (PowerShell).
 2. Set each password in `.env` to a different random value. Use the existing file on subsequent starts. PostgreSQL initializes its password on first startup, so keep that value with the volume.
-3. Run `python scripts/init_ingestion.py` once to provision a random demo key and its digest in the ignored .env file. Existing week 1 checkouts can run this directly. Use Python 3 on the host.
+3. Run `python scripts/init_ingestion.py` to provision ingestion and dashboard reader credentials. Run it again when upgrading an existing checkout. It preserves existing keys. Use Python 3 on the host.
 4. Validate, build and start the services.
 
 ```sh
 docker compose config --quiet
-docker compose build ingress
+docker compose build ingress web
 docker compose up -d --wait
 docker compose ps
 ```
@@ -37,6 +37,16 @@ The test calls `GET http://127.0.0.1:8080/checkout` and checks that its trace co
 Run `python demo/recovery.py` on the local stack to test invalid credentials, forged project attributes, redaction, broker outage, restart and replay. It briefly stops storage and NATS, then restores them.
 
 Finish with `docker compose --profile demo down` to stop the stack and retain database volumes. On Docker Desktop, close it with `docker desktop stop`.
+
+## Investigate a checkout
+
+Open [Sentinel on localhost](http://127.0.0.1:3000), create an account, then run `python scripts/grant_project.py your-email@example.org demo` as the local operator. Refresh the workspace. New accounts start with zero project memberships.
+
+With the demo running, `python demo/capture.py evaluations/local-week3.json` records three healthy checkouts followed by three with a payment rejection. It restores normal payments and saves independently timed labels, trace IDs, spans and observed metrics. The committed development sample is [evaluations/week3.json](evaluations/week3.json). Live explorers use ClickHouse's seven-day retention.
+
+In **Log explorer**, select Error severity, search for **checkout failed**, and open a trace ID. The waterfall shows the payment failure and both affected callers. **Related logs** opens the records for that trace. Overview reports counts, error rate and latency percentiles from observed server spans.
+
+To repeat the browser acceptance test, install Node 22+ and Edge or Chromium, run `npm ci --prefix apps/web`, then run `node apps/web/smoke.mjs evaluations/local-week3.json` after the capture. Set BROWSER_PATH to a Chromium executable if Edge is unavailable. The test creates two temporary accounts and removes them on exit.
 
 ## Send telemetry
 
