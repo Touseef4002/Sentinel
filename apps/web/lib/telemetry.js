@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 const duration =
   "greatest(0,(toInt128OrZero(JSONExtractString(payload,'record','endTimeUnixNano'))-toInt128(event_ns))/1e6)";
 const failed = "JSONExtractInt(payload,'record','status','code')=2";
@@ -18,7 +20,7 @@ async function read(sql, params) {
     method: 'POST',
     headers: {
       'X-ClickHouse-User': 'sentinel_web',
-      'X-ClickHouse-Key': process.env.WEB_CLICKHOUSE_PASSWORD,
+      'X-ClickHouse-Key': readFileSync('/run/secrets/web_reader_password', 'utf8'),
     },
     body: sql,
     signal: AbortSignal.timeout(10000),

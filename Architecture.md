@@ -36,6 +36,8 @@ The demo SDK batches traces and correlated logs over OTLP/HTTP and exports a req
 
 ## Week 3 investigation workspace
 
+Compose mounts the existing reader credential at `/run/secrets/web_reader_password` in the web and ClickHouse containers. Server-side requests read the file directly. At startup, ClickHouse derives the SHA-256 digest used by its reader account so the plaintext value stays out of the Compose service environment.
+
 Next.js serves the local browser workspace on loopback port 3000. Its server-rendered pages share one project authorization and query path. The initial UI uses React, JavaScript and CSS. The web process handles the first read interface. The separate management API remains planned.
 
 Registration stores bcrypt password hashes in PostgreSQL. Sign-in issues a random 12-hour token. PostgreSQL stores its digest and the browser receives an HTTP-only, same-site cookie. Local POST forms require a matching origin. Logout deletes the session. Project read membership requires a separate operator grant to a registered user. Ingestion keys authorize writes only.

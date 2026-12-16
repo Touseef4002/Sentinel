@@ -19,9 +19,7 @@ services:
     build: ./apps/web
     ports:
       - "127.0.0.1:3000:3000"
-    secrets: [postgres_password]
-    environment:
-      WEB_CLICKHOUSE_PASSWORD: ${WEB_CLICKHOUSE_PASSWORD:?Run python scripts/init_ingestion.py}
+    secrets: [postgres_password, web_reader_password]
     depends_on:
       postgres: {condition: service_healthy}
       clickhouse: {condition: service_healthy}
@@ -97,8 +95,17 @@ services:
 
   clickhouse:
     image: clickhouse/clickhouse-server:25.8.3.66
+    secrets: [web_reader_password]
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        test -s /run/secrets/web_reader_password
+        checksum=$$(sha256sum /run/secrets/web_reader_password)
+        export WEB_READER_DIGEST=$${checksum%% *}
+        exec /entrypoint.sh "$$@"
+      - sh
     environment:
-      WEB_CLICKHOUSE_PASSWORD: ${WEB_CLICKHOUSE_PASSWORD:?Run python scripts/init_ingestion.py}
       CLICKHOUSE_DB: sentinel
       CLICKHOUSE_USER: sentinel
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?Set CLICKHOUSE_PASSWORD in .env}
@@ -132,6 +139,8 @@ networks:
   clients:
 
 secrets:
+  web_reader_password:
+    environment: WEB_CLICKHOUSE_PASSWORD
   demo_key:
     environment: DEMO_INGEST_KEY
   postgres_password:
