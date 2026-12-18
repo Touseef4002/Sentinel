@@ -1,8 +1,12 @@
+import { useState } from 'react';
+import ServiceMap from '../ServiceMap';
 import { workspace } from '../lib/workspace';
 export const getServerSideProps = workspace;
 
 const titles = {
   dashboard: 'Overview',
+  services: 'Services',
+  topology: 'Service map',
   logs: 'Log explorer',
   traces: 'Trace explorer',
 };
@@ -47,19 +51,107 @@ function Grid({ headers, children }) {
     </div>
   );
 }
+function rate(value) {
+  if (value === null) return '—';
+  if (value > 0 && value < 0.001) return '<0.001';
+  return value.toLocaleString('en-US', { maximumFractionDigits: 3 });
+}
+function errorRate(errors, count) {
+  return errors === null || !count ? '—' : fmt((errors * 100) / count) + '%';
+}
+function latencyLabel(bucket) {
+  if (!bucket) return '—';
+  return (
+    (bucket.high === null ? '> ' + bucket.low : '≤ ' + bucket.high) + ' ms'
+  );
+}
+function Performance({ data, f }) {
+  if (!data.rows.length) return <p>No named services in this window.</p>;
+  return (
+    <section className="panel">
+      <h2>Service performance</h2>
+      <p className="muted">
+        Window totals from HTTP counters. Latencies show histogram bucket
+        limits.
+      </p>
+      <Grid
+        headers={[
+          'Service',
+          'Health',
+          'Requests',
+          'Req/s',
+          'Error rate',
+          '5xx responses',
+          'p50',
+          'p95',
+          'p99',
+        ]}
+      >
+        {data.rows.map((r) => (
+          <tr className="performance" key={r.service}>
+            <td>
+              <a
+                href={url('topology', {
+                  project: f.project,
+                  minutes: f.minutes,
+                  end: f.end,
+                  service: r.service,
+                })}
+              >
+                {r.service}
+              </a>
+            </td>
+            <td className={r.status}>{r.status}</td>
+            <td>{r.requests ?? '—'}</td>
+            <td>{rate(r.rate)}</td>
+            <td>{errorRate(r.errors, r.requests)}</td>
+            <td>
+              {r.errors === null
+                ? '—'
+                : Object.entries(r.codes).map(([code, n]) => (
+                    <div key={code}>
+                      {code} × {n}
+                    </div>
+                  ))}
+              {r.errors === 0 ? '0' : ''}
+            </td>
+            {r.latency.map((v, i) => (
+              <td key={i}>{latencyLabel(v)}</td>
+            ))}
+          </tr>
+        ))}
+      </Grid>
+      <details className="health-key">
+        <summary>How health is calculated</summary>
+        <p>
+          At least three requests and a counter update within 60 seconds of the
+          window end are required. Critical starts at 20% errors or p95 over 1
+          second. Degraded starts at 5% or p95 over 500 ms. Missing or
+          inconclusive measurements show Unknown.
+        </p>
+      </details>
+    </section>
+  );
+}
 function Overview({ data, f }) {
-  const total = data.rows.reduce((a, r) => a + Number(r.requests), 0),
-    errors = data.rows.reduce((a, r) => a + Number(r.errors), 0);
+  const observed = data.rows.filter((r) => r.requests !== null);
+  const total = observed.reduce((sum, r) => sum + r.requests, 0);
+  const errors = observed.some((r) => r.errors === null)
+    ? null
+    : observed.reduce((sum, r) => sum + r.errors, 0);
   const heights = Array(24).fill(0);
-  for (const b of data.activity || []) heights[b.bin] = Number(b.total);
+  for (const row of observed) row.activity.forEach((n, i) => (heights[i] += n));
   const max = Math.max(1, ...heights);
   return (
     <>
       <div className="metrics">
         {[
-          ['Observed requests', fmt(total)],
-          ['Requests / second', fmt(total / (60 * f.minutes))],
-          ['Error rate', total ? fmt((errors * 100) / total) + '%' : '—'],
+          ['Service requests', observed.length ? fmt(total) : '—'],
+          [
+            'Requests / second',
+            observed.length ? rate(total / (60 * f.minutes)) : '—',
+          ],
+          ['Error rate', errorRate(errors, total)],
         ].map(([k, v]) => (
           <section key={k}>
             <small>{k}</small>
@@ -69,51 +161,42 @@ function Overview({ data, f }) {
       </div>
       <section className="panel">
         <h2>Request activity</h2>
-        <p className="muted">
-          Observed server spans per {fmt((f.minutes * 60) / 24)} seconds
-        </p>
-        <div
-          className="bars"
-          role="img"
-          aria-label={'Request counts by interval: ' + heights.join(', ')}
-        >
-          {heights.map((v, i) => (
+        {observed.length ? (
+          <>
+            <p className="muted">
+              Counter increases per {fmt((f.minutes * 60) / 24)} seconds across
+              reporting services
+            </p>
             <div
-              key={i}
-              style={{ height: v ? Math.max(2, (100 * v) / max) + '%' : '1px' }}
-              title={v + ' requests'}
-            />
-          ))}
-        </div>
-        <div className="axis">
-          <span>
-            {new Date(f.end - f.minutes * 60000).toISOString().slice(11, 16)}{' '}
-            UTC
-          </span>
-          <span>{new Date(f.end).toISOString().slice(11, 16)} UTC</span>
-        </div>
-      </section>
-      <section className="panel">
-        <h2>Service performance</h2>
-        {!total ? (
-          <p>No server spans in this window.</p>
+              className="bars"
+              role="img"
+              aria-label={'Request counts by interval: ' + heights.join(', ')}
+            >
+              {heights.map((v, i) => (
+                <div
+                  key={i}
+                  style={{
+                    height: v ? Math.max(2, (100 * v) / max) + '%' : '1px',
+                  }}
+                  title={v + ' requests'}
+                />
+              ))}
+            </div>
+            <div className="axis">
+              <span>
+                {new Date(f.end - f.minutes * 60000)
+                  .toISOString()
+                  .slice(11, 16)}{' '}
+                UTC
+              </span>
+              <span>{new Date(f.end).toISOString().slice(11, 16)} UTC</span>
+            </div>
+          </>
         ) : (
-          <Grid
-            headers={['Service', 'Requests', 'Errors', 'p50', 'p95', 'p99']}
-          >
-            {data.rows.map((r) => (
-              <tr key={r.service}>
-                <td>{r.service}</td>
-                <td>{r.requests}</td>
-                <td className={Number(r.errors) ? 'bad' : ''}>{r.errors}</td>
-                {r.latency.map((v, i) => (
-                  <td key={i}>{fmt(v)} ms</td>
-                ))}
-              </tr>
-            ))}
-          </Grid>
+          <p>No usable request counters in this window.</p>
         )}
       </section>
+      <Performance data={data} f={f} />
     </>
   );
 }
@@ -302,6 +385,7 @@ export default function Workspace({
   email,
   error,
 }) {
+  const [selected, select] = useState(f?.service ?? '');
   if (error)
     return (
       <main className="entry">
@@ -313,6 +397,7 @@ export default function Workspace({
       </main>
     );
   const scope = { project: f.project, minutes: f.minutes, end: f.end };
+  const explorer = view === 'logs' || view === 'traces';
   return (
     <div className="shell">
       <a className="skip" href="#main">
@@ -389,7 +474,11 @@ export default function Workspace({
                 </label>
                 <label>
                   Service
-                  <select name="service" defaultValue={f.service}>
+                  <select
+                    name="service"
+                    value={selected}
+                    onChange={(event) => select(event.target.value)}
+                  >
                     <option value="">All services</option>
                     {[
                       ...new Set(
@@ -403,7 +492,7 @@ export default function Workspace({
                     ))}
                   </select>
                 </label>
-                {view !== 'dashboard' && (
+                {explorer && (
                   <label>
                     Search
                     <input
@@ -436,16 +525,32 @@ export default function Workspace({
                 <button className="primary">Apply</button>
               </form>
             )}
+            {data.limited && (
+              <p role="status">
+                Results limited to 500 services and 2,000 dependencies. Narrow
+                the time window.
+              </p>
+            )}
             {trace ? (
               <Waterfall {...{ data, f, trace }} />
             ) : view === 'dashboard' ? (
               <Overview {...{ data, f }} />
+            ) : view === 'services' ? (
+              <Performance data={data} f={f} />
+            ) : view === 'topology' ? (
+              <ServiceMap
+                data={data}
+                f={f}
+                url={url}
+                selected={selected}
+                select={select}
+              />
             ) : view === 'logs' ? (
               <Logs {...{ data, f }} />
             ) : (
               <Traces {...{ data, f }} />
             )}
-            {!trace && view !== 'dashboard' && (
+            {!trace && explorer && (
               <div className="paging">
                 {f.page > 0 && (
                   <a

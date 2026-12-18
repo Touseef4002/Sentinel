@@ -42,11 +42,13 @@ Finish with `docker compose --profile demo down` to stop the stack and retain da
 
 Open [Sentinel on localhost](http://127.0.0.1:3000), create an account, then run `python scripts/grant_project.py your-email@example.org demo` as the local operator. Refresh the workspace. New accounts start with zero project memberships.
 
-With the demo running, `python demo/capture.py evaluations/local-week3.json` records three healthy checkouts followed by three with a payment rejection. It restores normal payments and saves independently timed labels, trace IDs, spans and observed metrics. The committed development sample is [evaluations/week3.json](evaluations/week3.json). Live explorers use ClickHouse's seven-day retention.
+With the demo running, `python demo/capture.py evaluations/local-week4.json` records three healthy checkouts followed by three with a payment rejection. It restores normal payments and saves independently timed labels, trace IDs, spans and observed metrics. The committed development sample is [evaluations/week3.json](evaluations/week3.json). Live explorers use ClickHouse's seven-day retention.
 
-In **Log explorer**, select Error severity, search for **checkout failed**, and open a trace ID. The waterfall shows the payment failure and both affected callers. **Related logs** opens the records for that trace. Overview reports counts, error rate and latency percentiles from observed server spans.
+In **Overview**, select the 15-minute window and apply the filter. Each checkout contributes three service requests. **Services** shows request rates, 5xx codes, health and latency percentile bounds. Look for 503 responses from payments and 502 responses from orders and gateway. Select **orders** to open **Service map** and follow gateway → orders → payments. The selected service links to its performance, logs and traces.
 
-To repeat the browser acceptance test, install Node 22+ and Edge or Chromium, run `npm ci --prefix apps/web`, then run `node apps/web/smoke.mjs evaluations/local-week3.json` after the capture. Set BROWSER_PATH to a Chromium executable if Edge is unavailable. The test creates two temporary accounts and removes them on exit.
+In **Log explorer**, select Error severity, search for **checkout failed**, and open a trace ID. The waterfall shows the payment failure and both affected callers. **Related logs** opens the records for that trace.
+
+Run `node --test apps/web/red.test.mjs` with Node 22+ to check the recorded cascade and metric calculations offline. To repeat the browser acceptance test, install Edge or Chromium, run `npm ci --prefix apps/web`, then run `node apps/web/smoke.mjs evaluations/local-week4.json` after the capture. Set BROWSER_PATH to a Chromium executable if Edge is unavailable. The test creates two temporary accounts and removes them on exit.
 
 ## Send telemetry
 

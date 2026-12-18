@@ -18,6 +18,7 @@ from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExport
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.view import ExplicitBucketHistogramAggregation, View
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
@@ -33,7 +34,13 @@ provider.add_span_processor(BatchSpanProcessor(
     OTLPSpanExporter(endpoint=endpoint + "traces", headers=headers), schedule_delay_millis=500))
 reader = PeriodicExportingMetricReader(
     OTLPMetricExporter(endpoint=endpoint + "metrics", headers=headers), export_interval_millis=5000)
-meter = MeterProvider(resource=resource, metric_readers=[reader]).get_meter("sentinel.demo")
+duration_view = View(
+    instrument_name="http.server.duration",
+    aggregation=ExplicitBucketHistogramAggregation(
+        boundaries=[0.0005, 0.001, 0.002, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5]
+    ),
+)
+meter = MeterProvider(resource=resource, metric_readers=[reader], views=[duration_view]).get_meter("sentinel.demo")
 requests = meter.create_counter("http.server.requests")
 duration = meter.create_histogram("http.server.duration", unit="s")
 logs = LoggerProvider(resource=resource)

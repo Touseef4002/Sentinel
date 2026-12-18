@@ -8,7 +8,7 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Weeks 1 through 3 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
+Weeks 1 through 4 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
@@ -22,19 +22,27 @@ Verified the production Compose build and the browser flow with two temporary ac
 
 Performance benchmarks and operating-system crash testing are pending. The PostgreSQL and dashboard reader credentials use Compose secret mounts. Both reported GitGuardian matches contained variable substitutions. The current reader password was absent from reachable Git patches and rendered Compose configuration. ClickHouse accepted the mounted credential and rejected an empty password. The browser smoke test passed against a fresh demo capture, including project isolation. GitGuardian incident status remains unverified.
 
+### Week 4 verification
+
+[Service discovery and RED metrics](Architecture.md#week-4-service-discovery-and-red-metrics) run on demand in the workspace. Overview and Services share the calculations. Service map shows observed calls, health labels and links to the selected service's metrics, traces and logs.
+
+- `node --test apps/web/red.test.mjs` passed six tests covering resets, deltas, pooled histogram ranks, incomplete and stale data, graph layout and the week 3 capture. All six traces showed gateway → orders → payments. The control had zero 5xx responses. During the cascade, payments returned three 503s and each caller returned three 502s. The original 0–5 second bucket leaves control health Unknown.
+- Rebuilt the demo and web images and ran `python demo/capture.py evaluations/local-week4.json`. The finer histogram buckets produced Healthy for each control service and Critical for each service during the fault when evaluated in separate labeled windows. Both runs are development evidence. No automated root cause ranking exists yet.
+- `node apps/web/smoke.mjs evaluations/local-week4.json` passed against the production Compose build. The map showed six calls on each edge across the two runs. The test exercised dashboard time and service filters, mobile map navigation, service drill-down, project isolation and the existing explorer and session checks. Generate a fresh ignored capture for live tests after retention expires.
+
 ## Constraints and evaluation context
 
 - The planning assumption is 8-10 weeks for one developer. Implement P0 first. P1 follows a stable MVP and P2 is optional for submission.
 - Mandatory software and service cost is zero. Initial downloads may use internet. Normal operation should work locally on Linux or WSL2. Workload capacity and model performance remain unmeasured.
 - The MVP demonstration requires at least three instrumented services and three reproducible fault scenarios, including a cascade. Keep independently recorded ground truth and healthy controls.
-- Capture the early cascade and control in week 3 and inspect their traces and RED metrics in week 4. Reuse these for development. Reserve separate runs for final evaluation.
+- Reuse the early cascade and control for development. Reserve separate runs for final evaluation.
 - Score missed detections and absent target candidates as localization misses. Report top-3 only when more than three candidates compete. Assess failure mechanism separately. Publish actual results even when targets are missed.
 
 ## Next work
 
-1. Week 4: discover service nodes and directed dependencies and build the topology view.
-2. Compute RED metrics from reset-aware counter deltas and merged histogram distributions. Compare the payment fault with its matched healthy run.
-3. Verify missing-data health states. Reserve separate runs for held-out evaluation.
+1. Week 5 introduces statistical anomaly detection. Evaluate 10-second windows against a prior baseline using thresholds, rolling Z-scores and EWMA. Handle cold starts, low volume, zero variance and resets.
+2. Exercise persistence, cooldown and deduplication against the early cascade and control. Generate longer runs for sustained deviations because the original three fault requests cannot establish three full abnormal windows.
+3. Distinguish fresh zero traffic after a busy baseline from missing observations and healthy surges. Incident correlation and lifecycle follow in week 6.
 
 ## Keeping this handoff current
 

@@ -415,9 +415,9 @@ Release 1: observability (weeks 1–4). Release 2: intelligence (weeks 5–8). R
 
 - [ ] Create a project and issue/revoke ingestion credentials locally.
 - [ ] At least three instrumented services send authenticated logs, metrics and traces.
-- [ ] Dashboard displays RED metrics and supports service/time filters.
+- [x] Dashboard displays RED metrics and supports service/time filters.
 - [ ] Logs and traces can be searched and correlated.
-- [ ] Service dependencies are discovered automatically.
+- [x] Service dependencies are discovered automatically.
 - [ ] Controlled latency/error spike produces a deduplicated anomaly.
 - [ ] Fresh zero-volume windows after a busy baseline mark the service degraded and open one traffic-drop incident after sustained deviation. Missing observations yield unknown health and no inferred traffic-drop incident. A healthy surge keeps health healthy and opens no degradation incident.
 - [ ] Related anomalies form one incident; healthy control runs are evaluated.

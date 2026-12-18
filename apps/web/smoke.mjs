@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 
 const base = 'http://127.0.0.1:3000';
 const run = JSON.parse(
-  readFileSync(process.argv[2] || 'evaluations/week3.json'),
+  readFileSync(process.argv[2] || 'evaluations/local-week4.json'),
 ).runs.find((r) => r.label === 'cascade');
 const testID = randomUUID(),
   password = randomBytes(24).toString('hex');
@@ -49,6 +49,40 @@ try {
   });
   await page.goto(base + '/dashboard?' + scope);
   await page.getByRole('cell', { name: 'payments', exact: true }).waitFor();
+  const payments = page.locator('.performance').filter({ hasText: 'payments' });
+  assert.match(await payments.innerText(), /503 × [1-9]/);
+  assert.match(await payments.innerText(), /ms/);
+  await page.getByLabel('Time window').selectOption('60');
+  await page.locator('select[name=service]').selectOption('orders');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await page.getByRole('cell', { name: 'orders', exact: true }).waitFor();
+  assert.equal(await page.locator('.performance').count(), 1);
+  assert.match(await page.locator('.performance').innerText(), /502 × [1-9]/);
+  assert.equal(new URL(page.url()).searchParams.get('minutes'), '60');
+  await page.goto(base + '/dashboard?' + scope);
+  await page.getByRole('link', { name: 'Service map' }).click();
+  await page.locator('.node').filter({ hasText: 'orders' }).click();
+  const calls = page.locator('.connection');
+  assert.equal(await calls.count(), 2);
+  await calls.filter({ hasText: 'gateway → orders' }).waitFor();
+  assert.equal((await other.goto(page.url())).status(), 404);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await calls.filter({ hasText: 'orders → payments' }).click();
+  await page.getByRole('heading', { name: 'payments' }).waitFor();
+  assert.equal(
+    await page.locator('select[name=service]').inputValue(),
+    'payments',
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await page.getByRole('link', { name: 'Performance' }).click();
+  await page.getByRole('heading', { name: 'Services', exact: true }).waitFor();
+  assert.equal(await page.locator('.performance').count(), 1);
+  assert.match(await payments.innerText(), /503 × [1-9]/);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('link', { name: 'Log explorer' }).click();
   await page.getByLabel('Severity').selectOption('17');
   await page.getByLabel('Search').fill('checkout failed');
@@ -101,7 +135,7 @@ try {
     '/login',
   );
   console.log(
-    'Verified sign-up/login, dashboard, log filters, trace waterfall, related logs, trace search, two project boundaries, mobile width and logout.',
+    'Verified sign-up/login, RED metrics, service map, filters, trace waterfall, related logs, trace search, project boundaries, mobile width and logout.',
   );
 } finally {
   await browser.close();

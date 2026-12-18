@@ -9,7 +9,7 @@ export async function workspace({ req, res, params, query }) {
   const [view = 'dashboard', trace = '', ...extra] = params?.view || [];
   if (
     extra.length ||
-    !['dashboard', 'logs', 'traces'].includes(view) ||
+    !['dashboard', 'services', 'topology', 'logs', 'traces'].includes(view) ||
     (trace && (view !== 'traces' || !/^[a-f0-9]{32}$/.test(trace)))
   )
     return { notFound: true };

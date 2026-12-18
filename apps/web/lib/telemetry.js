@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { summarize } from './red.mjs';
 
 const duration =
   "greatest(0,(toInt128OrZero(JSONExtractString(payload,'record','endTimeUnixNano'))-toInt128(event_ns))/1e6)";
@@ -10,6 +11,38 @@ const name = "JSONExtractString(payload,'record','name')";
 const severity = "JSONExtractInt(payload,'record','severityNumber')";
 export const pageSize = 30;
 
+// Keep changes and the final observation of each cumulative series. Idle exports
+// can otherwise exhaust the reader's result limit even for three demo services.
+const metrics = `WITH
+  JSONExtractRaw(payload,'record') AS metric,
+  if(JSONHas(metric,'sum'),'sum','histogram') AS instrument,
+  JSONExtractRaw(metric,instrument,'dataPoints',1) AS point,
+  (JSONExtractRaw(point,'asInt'),JSONExtractRaw(point,'asDouble'),
+    JSONExtractRaw(point,'bucketCounts'),JSONExtractString(point,'startTimeUnixNano'),
+    JSONExtractInt(point,'flags')) AS sample
+SELECT service,payload
+FROM telemetry
+WHERE project={project:String} AND event_ns BETWEEN {baseline:UInt64} AND {end:UInt64}
+  AND signal='metrics' AND ${name} IN ('http.server.requests','http.server.duration','http.server.request.duration')
+  AND ({service:String}='' OR service={service:String})
+WINDOW series AS (PARTITION BY service, JSONExtractRaw(payload,'resource'), JSONExtractRaw(payload,'scope'),
+  JSONExtractString(metric,'name'), JSONExtractString(metric,'unit'), JSONExtractRaw(point,'attributes'),
+  JSONExtractRaw(point,'explicitBounds'), JSONExtractInt(metric,instrument,'aggregationTemporality')
+  ORDER BY event_ns,id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+QUALIFY JSONExtractInt(metric,instrument,'aggregationTemporality')=1
+  OR lagInFrame(sample) OVER series != sample OR leadInFrame(event_ns) OVER series = 0
+ORDER BY event_ns,id`;
+
+const dependencies = `WITH spans AS (
+  SELECT service,trace_id,span_id,JSONExtractString(payload,'record','parentSpanId') AS parent
+  FROM telemetry WHERE ${range} AND signal='traces' AND service!='unknown'
+)
+SELECT caller.service AS source, callee.service AS target, count() AS calls
+FROM spans AS caller INNER JOIN spans AS callee
+  ON caller.trace_id=callee.trace_id AND caller.span_id=callee.parent
+WHERE caller.service!=callee.service
+GROUP BY source,target ORDER BY calls DESC,source,target LIMIT 2001`;
+
 async function read(sql, params) {
   const url = new URL('http://clickhouse:8123/');
   url.searchParams.set('database', 'sentinel');
@@ -20,7 +53,10 @@ async function read(sql, params) {
     method: 'POST',
     headers: {
       'X-ClickHouse-User': 'sentinel_web',
-      'X-ClickHouse-Key': readFileSync('/run/secrets/web_reader_password', 'utf8'),
+      'X-ClickHouse-Key': readFileSync(
+        '/run/secrets/web_reader_password',
+        'utf8',
+      ),
     },
     body: sql,
     signal: AbortSignal.timeout(10000),
@@ -44,15 +80,38 @@ export async function load(view, trace, filters) {
     p,
   );
   const where = range + byService;
-  if (view === 'dashboard') {
-    const whereSpan =
-      where +
-      " AND signal='traces' AND JSONExtractInt(payload,'record','kind')=2";
-    const stats = `SELECT service,count() AS requests,countIf(${failed}) AS errors,
-      quantilesExact(0.5,0.95,0.99)(${duration}) AS latency,max(event_ns) AS last FROM telemetry WHERE ${whereSpan} GROUP BY service ORDER BY requests DESC LIMIT 500`;
-    const bins = `SELECT least(23,intDiv(event_ns-{start:UInt64},intDiv({end:UInt64}-{start:UInt64},24)+1)) AS bin,count() AS total FROM telemetry WHERE ${whereSpan} GROUP BY bin`;
-    const [rows, activity] = await Promise.all([read(stats, p), read(bins, p)]);
-    return { services, rows, activity };
+  if (['dashboard', 'services', 'topology'].includes(view)) {
+    const map = view === 'topology';
+    const filter = map ? '' : filters.service;
+    const names = services
+      .map((r) => r.service)
+      .filter((s) => s !== 'unknown' && (!filter || filter === s));
+    const [points, links] = await Promise.all([
+      read(metrics, {
+        ...p,
+        service: filter,
+        baseline: String(BigInt(p.start) - 60000000000n),
+      }),
+      map ? read(dependencies, p) : [],
+    ]);
+    const rows = summarize(
+      names,
+      points.map(({ service, payload }) => ({
+        service,
+        ...JSON.parse(payload),
+      })),
+      p.start,
+      p.end,
+    );
+    const edges = links.filter(
+      (e) => names.includes(e.source) && names.includes(e.target),
+    );
+    return {
+      services,
+      rows,
+      edges: edges.slice(0, 2000),
+      limited: links.length > 2000 || services.length >= 500,
+    };
   }
   if (trace) {
     const rows = await read(
@@ -94,8 +153,7 @@ export async function load(view, trace, filters) {
   );
   const visible = rows.slice(0, pageSize);
   if (previous) visible.reverse();
-  const cursor = (r) =>
-    r ? [r.cursor_ns, r.id ?? r.trace_id].join(':') : '';
+  const cursor = (r) => (r ? [r.cursor_ns, r.id ?? r.trace_id].join(':') : '');
   return {
     services,
     rows: visible,

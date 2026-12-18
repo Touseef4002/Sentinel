@@ -44,7 +44,17 @@ Registration stores bcrypt password hashes in PostgreSQL. Sign-in issues a rando
 
 Every explorer request checks the session and current membership before querying ClickHouse. Queries use the deduplicated telemetry view, an authorized project parameter, typed filters and a bounded event-time range. The reader has select grants on the view and its underlying table. Its read-only profile caps execution time and result size. Pagination seeks forward or backward from the boundary timestamp and record ID in pages of 30 rows and carries the window end time across pages. Direct trace links require membership and a matching trace in that project and time window.
 
-Overview summarizes observed server spans. Waterfalls use parent IDs, retain orphan spans, highlight OTLP errors and flag spans exceeding 500 ms. Week 4 will derive RED metrics from counters and histogram distributions. The local demo fault uses a temporary marker inside the payments container. A host-side driver records the fault window and pairs it with an equal-traffic healthy control.
+Waterfalls use parent IDs, retain orphan spans, highlight OTLP errors and flag spans exceeding 500 ms. The local demo fault uses a temporary marker inside the payments container. A host-side driver records the fault window and pairs it with an equal-traffic healthy control.
+
+## Week 4 service discovery and RED metrics
+
+The Next.js server queries ClickHouse on demand for the authorized project and selected time window. This keeps discovery consistent with the explorers without a second service registry or background worker. The dashboard and service list share one calculation. The map retains all nodes when a service is selected so callers and dependencies remain visible.
+
+- Discover named services from all three signals, excluding the ingestion placeholder `unknown`. Join a parent span ID to its child in the same trace and count cross-service matches from caller to callee. Missing parents, sampling and window boundaries can hide edges. The UI displays up to 500 services and 2,000 edges and warns at the limit. Native buttons and SVG support keyboard selection and navigation through cycles and isolated nodes.
+- Use monotonic `http.server.requests` sums. Group by service, resource, scope, instrument, attributes and temporality. A 60-second lookback supplies cumulative baselines. Keep changes and the last observation of each cumulative series to bound idle exports. Subtract consecutive counts per series, restarting on a decrease or a new start time. Skip pre-existing totals with no baseline. Add delta samples directly when their interval falls inside the window.
+- Divide observed increases by window seconds. Each server hop counts as a request. The activity chart assigns increases to the export timestamp. HTTP 5xx responses contribute errors, grouped by status code. Missing status labels on traffic make the error rate unknown.
+- For explicit `http.server.duration` and `http.server.request.duration` histograms, normalize s, ms, us and ns to milliseconds and difference cumulative bucket counts. Pool distributions using shared boundaries, then report the bucket limits containing p50, p95 and p99. The demo uses subsecond boundaries. Original week 3 observations cannot resolve durations within the 0–5 second bucket.
+- Initial display thresholds require at least three requests and counter data within 60 seconds of the window end. Critical means at least 20% errors or a p95 demonstrably above 1 second. Degraded starts at 5% or above 500 ms. Latency decisions require at least three samples and a fresh histogram. Healthy requires low errors and a p95 upper bound at or below 500 ms. Insufficient or ambiguous evidence yields Unknown. These rules describe the selected window. Baseline-driven traffic drops and incident persistence belong to detection.
 
 ## Detection, correlation and ranking
 
@@ -59,10 +69,11 @@ flowchart TD
     A[Instrumented demo and user services] --> C[Authenticated Go OTLP receiver and publisher]
     C --> D[NATS JetStream]
     D --> E[Storage worker]
-    H --> F[Planned topology worker]
+    H --> F[Project-scoped topology and RED queries]
     H --> G[Planned detection worker]
     E --> H[(ClickHouse telemetry)]
-    F --> I[(PostgreSQL state)]
+    F --> N[Next.js dashboard]
+    I[(PostgreSQL state)] --> N
     G --> J[Incident correlation and RCA]
     I --> J
     H --> J
@@ -73,7 +84,7 @@ flowchart TD
     K --> I
     H --> M[Go management API]
     I --> M
-    M --> N[Next.js dashboard / SSE]
+    M --> N
 ```
 
 Logical components need not be separately deployed. For MVP, consolidate Go ingestion, storage, topology and API into a small number of processes. A future external Collector must propagate the sender credential to the authenticated receiver and preserve the documented acknowledgement boundary. Persist incident state and job outcomes; use durable consumers and bounded retry with dead-letter handling. AI investigation is asynchronous, with timeout and deterministic fallback.
@@ -82,8 +93,8 @@ Logical components need not be separately deployed. For MVP, consolidate Go inge
 
 | Layer | Selected technology |
 |---|---|
-| UI | Next.js, TypeScript, Tailwind CSS, shadcn/ui |
-| Charts / topology | Apache ECharts, React Flow |
+| UI | Next.js, React, JavaScript and CSS |
+| Charts / topology | CSS bars, SVG connectors and native buttons |
 | API / workers | Go, Chi |
 | Telemetry | OpenTelemetry SDKs and Collector, OTLP |
 | Persistent messaging | NATS JetStream |
