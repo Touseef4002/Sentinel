@@ -56,9 +56,28 @@ The Next.js server queries ClickHouse on demand for the authorized project and s
 - For explicit `http.server.duration` and `http.server.request.duration` histograms, normalize s, ms, us and ns to milliseconds and difference cumulative bucket counts. Pool distributions using shared boundaries, then report the bucket limits containing p50, p95 and p99. The demo uses subsecond boundaries. Original week 3 observations cannot resolve durations within the 0–5 second bucket.
 - Initial display thresholds require at least three requests and counter data within 60 seconds of the window end. Critical means at least 20% errors or a p95 demonstrably above 1 second. Degraded starts at 5% or above 500 ms. Latency decisions require at least three samples and a fresh histogram. Healthy requires low errors and a p95 upper bound at or below 500 ms. Insufficient or ambiguous evidence yields Unknown. These rules describe the selected window. Baseline-driven traffic drops and incident persistence belong to detection.
 
-## Detection, correlation and ranking
+## Week 5 anomaly detection
 
-Use counter deltas with reset handling and aggregate histogram distributions for service RED metrics. Evaluate each observation against the previous baseline. P0 uses thresholds, rolling Z-scores and EWMA. Qualify traffic drops by historical volume and fresh observations. Missing observations yield unknown health. Healthy traffic surges alone do not open degradation incidents. Initial tuning uses three consecutive abnormal 10-second windows.
+The Compose `detector` process runs independently of browser traffic. It shares the web image, read-only ClickHouse client and RED calculation so the dashboard and detector use the same OTLP series identities, reset handling, HTTP status codes and histogram bounds. This replaces the proposed separate Python implementation for the statistical detector and avoids another set of telemetry decoders. Both processes run the PostgreSQL schema initializer under an advisory lock.
+
+The worker discovers projects with recent RED points and reads each project separately. It evaluates consecutive UTC-aligned 10-second event-time windows, excluding the start and including the end. It waits five seconds for ingestion and reads the preceding window for counter baselines. Unchanged exports are necessary evidence of zero traffic. A project with saved state can catch up at most six windows per poll. Late points after a committed window do not revise it. The reader's result cap still applies to each query.
+
+For each project, service and metric, compute the prior mean, population standard deviation and EWMA (α = 0.2) over up to 30 accepted values. Compute z using the prior deviation plus 0.000001. Exclude abnormal observations from that metric's baseline. Relative checks need five prior observations. Gaps break persistence and more than 60 seconds without a usable observation expires that metric's baseline.
+
+| Signal | Initial rule | Severity before capping at 1 |
+|---|---|---|
+| Error rate | At least three requests and 5% errors, or with the same volume a rise of at least two percentage points over EWMA and z > 3 | Error fraction divided by 0.2 |
+| p95 latency | At least three requests and three duration samples. Lower bucket boundary at least 500 ms, or z > 3 and at least twice the EWMA and 50 ms above it | Lower boundary in ms divided by 1,000 |
+| Traffic drop | Zero requests, or at most half the EWMA and z < −3 | Fraction of expected requests lost |
+| Traffic surge | At least twice the EWMA and z > 3 | Relative increase divided by two |
+
+Learn latency from upper bucket bounds up to 500 ms. For traffic, both prior mean and EWMA must be at least five requests per window. Require counter intervals spanning at least eight seconds from at or before the window start, with no reset, discontinuity or individual interval over eleven seconds. Missing traffic evidence cannot establish a drop. A qualifying drop degrades health immediately. A surge alone leaves health unchanged.
+
+Three consecutive abnormal windows of the same kind emit one event. Continued deviation keeps the episode active. A new episode must also clear a 60-second cooldown per metric. A project advisory lock and a single PostgreSQL transaction commit the service checkpoints and anomaly evidence together. Replaying an evaluated window has no effect. Evidence stores onset, confirming window end, signal, observed value, prior statistics, z-score and severity. The score measures magnitude and is not a probability.
+
+The project-scoped `/anomalies` view pages through these events and links each to the preceding 15 minutes of traces. Live dashboard, services and topology views use the latest detector health, with Unknown for missing evaluations. Historical queries use the week 4 window summary. PostgreSQL retains the latest state per service and anomaly history. Automatic anomaly expiry remains open.
+
+## Correlation and ranking
 
 Correlate anomalies within the project using time, graph proximity and shared evidence. Rank services by normalized anomaly severity (0.35), temporal precedence (0.25), dependency impact (0.25) and error or trace evidence (0.15). Treat scores as heuristic ranks. Keep the proposed failure mechanism and its evidence separate from service localization. Detailed behavioral requirements are in PRD sections 5.3 and 5.6 through 5.9.
 
@@ -70,12 +89,12 @@ flowchart TD
     C --> D[NATS JetStream]
     D --> E[Storage worker]
     H --> F[Project-scoped topology and RED queries]
-    H --> G[Planned detection worker]
+    H --> G[Node.js detection worker]
     E --> H[(ClickHouse telemetry)]
     F --> N[Next.js dashboard]
     I[(PostgreSQL state)] --> N
-    G --> J[Incident correlation and RCA]
-    I --> J
+    G --> I
+    I --> J[Planned incident correlation and RCA]
     H --> J
     J --> I
     J --> K[Python AI investigation service]
@@ -95,7 +114,7 @@ Logical components need not be separately deployed. For MVP, consolidate Go inge
 |---|---|
 | UI | Next.js, React, JavaScript and CSS |
 | Charts / topology | CSS bars, SVG connectors and native buttons |
-| API / workers | Go, Chi |
+| API / workers | Go ingestion and storage, Node.js detection, planned Go management API |
 | Telemetry | OpenTelemetry SDKs and Collector, OTLP |
 | Persistent messaging | NATS JetStream |
 | Analytical storage | ClickHouse, self-hosted |
@@ -124,7 +143,8 @@ Existing hardware, electricity and internet are not included in the ₹0 softwar
 | api_keys | id, project_id, key_hash, expires_at, revoked_at |
 | services | id, project_id, name, last_seen |
 | service_dependencies | project_id, source_id, target_id, last_seen |
-| anomalies | id, project_id, service_id, metric, score, timestamp |
+| detector_state | project, service, end_ms, state (JSONB) |
+| anomalies | project, end_ms, service, kind (composite key), evidence (JSONB) |
 | incidents | id, project_id, severity, status, started_at, resolved_at |
 | incident_anomalies | incident_id, anomaly_id |
 | incident_events | incident_id, event_type, timestamp |
@@ -209,7 +229,7 @@ Validate schema and evidence IDs against the retrieved, authorized evidence set;
 
 - Record the actual development machine and set workload, concurrency, queue, payload and storage limits. Benchmark against that profile.
 - Define transaction boundaries for incident updates and alerts, and migrations for project management and telemetry aggregates.
-- Specify supported metric types and temporality, baseline parameters, and how detection obtains 10-second windows alongside one-minute dashboard aggregates.
+- Set anomaly retention alongside incident evidence retention. Benchmark the raw 10-second reads before introducing pre-aggregation.
 - Pin compatible dependency versions and select a local model after checking license, memory use and inference latency on the target machine.
 
 When a design choice is settled, record the decision, its rationale and consequences here, update the affected design section, and remove the resolved question. When replacing a decision, retain its rationale and identify its successor.

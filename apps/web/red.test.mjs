@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { summarize } from './lib/red.mjs';
 import { layout } from './lib/graph.mjs';
+import { evaluate } from './lib/detection.mjs';
 
 const ns = (seconds) => String(seconds * 1e9);
 function sample(
@@ -53,6 +54,30 @@ function sample(
 }
 const summary = (points, end = 120) =>
   summarize(['orders'], points, ns(100), ns(end))[0];
+
+test('detector counts each boundary once and needs spanning, reset-free counter observations for traffic', () => {
+  const window = (points) =>
+    summarize(['orders'], points, ns(100), ns(110), true)[0];
+  const counter = (time, n) => sample(n, { start: 1, time });
+  const base = counter(100, 10);
+  const zero = window([
+    counter(95, 8),
+    base,
+    counter(105, 10),
+    counter(110, 10),
+  ]);
+  assert.equal(zero.requests, 0);
+  assert.ok(zero.covered);
+  assert.equal(window([base]).requests, null);
+  assert.equal(window([base, counter(105, 10)]).covered, false);
+  assert.equal(window([base, counter(110, 1)]).covered, false);
+  assert.equal(
+    window([base, sample(0, { time: 110, start: 102 })]).covered,
+    false,
+  );
+  assert.equal(window([sample(0, { delta: true, time: 110 })]).covered, true);
+  assert.equal(window([base, counter(110, 17)]).requests, 7);
+});
 
 test('cumulative series use a baseline, handle resets and ignore duplicates and future points', () => {
   const row = summary([
@@ -157,6 +182,10 @@ test('week 3 distinguishes the injected leaf failure from the two callers', () =
     const rows = summarize(names, run.metric_points, run.start_ns, run.end_ns);
     for (const row of rows) {
       assert.equal(row.requests, 3);
+      // Each original run is shorter than the three required abnormal windows.
+      const result = evaluate(null, row, Number(BigInt(run.end_ns) / 1000000n));
+      assert.deepEqual(result.events, []);
+      assert.equal(result.state.metrics.errors.streak, fault ? 1 : 0);
       assert.equal(row.errors, fault ? 3 : 0);
       assert.deepEqual(
         row.codes,

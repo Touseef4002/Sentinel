@@ -107,11 +107,12 @@ function health(row, end) {
   return 'Healthy';
 }
 
-export function summarize(services, points, startNs, endNs) {
+export function summarize(services, points, startNs, endNs, windowed = false) {
   const start = BigInt(startNs),
     end = BigInt(endNs);
   const seconds = Number(end - start) / 1e9;
   const series = new Map();
+  const coverage = new Map();
   const states = new Map(
     services.map((service) => [
       service,
@@ -137,12 +138,23 @@ export function summarize(services, points, startNs, endNs) {
     const prev = series.get(m.key);
     if (prev && m.time <= prev.time) continue;
     series.set(m.key, m);
-    if (m.time < start) continue;
+    if (windowed && !m.bounds && !coverage.has(m.key))
+      coverage.set(m.key, { state, first: null, last: null, broken: false });
+    // Consecutive detector windows own (start, end]. The boundary sample is a baseline.
+    if (m.time < start || (windowed && m.time === start)) continue;
     let values = m.values;
+    let since = m.start;
     if (!m.delta && prev && m.start === prev.start) {
       const diff = values.map((v, i) => v - prev.values[i]);
-      if (diff.every((n) => n >= 0)) values = diff;
-    } else if ((!m.delta || m.start) && m.start < start) {
+      if (diff.every((n) => n >= 0)) {
+        values = diff;
+        since = prev.time;
+      } else since = null;
+    } else if (
+      (!m.delta || m.start) &&
+      m.start < start &&
+      !(windowed && m.delta)
+    ) {
       // A cumulative series predating the window needs a baseline.
       continue;
     }
@@ -157,6 +169,17 @@ export function summarize(services, points, startNs, endNs) {
       continue;
     }
     const [count] = values;
+    if (windowed) {
+      const c = coverage.get(m.key);
+      if (
+        !since ||
+        (c.last !== null && since !== c.last) ||
+        m.time - since > ((end - start) * 11n) / 10n
+      )
+        c.broken = true;
+      c.first ??= since;
+      c.last = m.time;
+    }
     state.lastCounter = Math.max(state.lastCounter, ms);
     state.requests = (state.requests ?? 0) + count;
     if (count && !(m.code >= 100 && m.code < 600)) state.errors = null;
@@ -167,12 +190,25 @@ export function summarize(services, points, startNs, endNs) {
     const bin = Math.min(23, Number(((m.time - start) * 24n) / (end - start)));
     state.activity[bin] += count;
   }
+  for (const c of coverage.values()) {
+    if (
+      c.broken ||
+      c.first === null ||
+      c.first > start ||
+      (c.last - c.first) * 10n < (end - start) * 8n
+    )
+      c.state.incomplete = true;
+  }
   return [...states.values()].map((state) => {
     const latency = percentiles(state.histograms);
     const status = health({ ...state, latency }, Number(end / 1000000n));
     const { service, requests, errors, activity, codes } = state;
     return {
       service,
+      ...(windowed && {
+        covered: requests !== null && !state.incomplete,
+        samples: state.samples,
+      }),
       requests,
       errors: requests === null ? null : errors,
       activity,

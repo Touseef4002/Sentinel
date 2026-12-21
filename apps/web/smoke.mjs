@@ -59,6 +59,29 @@ try {
   assert.equal(await page.locator('.performance').count(), 1);
   assert.match(await page.locator('.performance').innerText(), /502 × [1-9]/);
   assert.equal(new URL(page.url()).searchParams.get('minutes'), '60');
+  if (run.requests.length >= 65) {
+    await page.getByRole('link', { name: 'Anomalies' }).click();
+    await page.getByRole('heading', { name: 'Detected changes' }).waitFor();
+    assert.equal((await other.goto(page.url())).status(), 404);
+    const isolated = new URL(page.url());
+    isolated.searchParams.set('project', 'separate');
+    await other.goto(isolated.href);
+    await other.getByText('No anomalies recorded for these filters.').waitFor();
+    await page.locator('select[name=service]').selectOption('payments');
+    await page.getByRole('button', { name: 'Apply' }).click();
+    const event = page
+      .locator('tbody tr')
+      .filter({ hasText: 'Error rate' })
+      .first();
+    assert.match(await event.innerText(), /payments/);
+    await event.getByRole('link', { name: 'payments' }).click();
+    await page.getByRole('heading', { name: 'Trace explorer' }).waitFor();
+    assert.equal(
+      await page.locator('select[name=service]').inputValue(),
+      'payments',
+    );
+    assert.ok(await page.locator('tbody tr').count());
+  }
   await page.goto(base + '/dashboard?' + scope);
   await page.getByRole('link', { name: 'Service map' }).click();
   await page.locator('.node').filter({ hasText: 'orders' }).click();

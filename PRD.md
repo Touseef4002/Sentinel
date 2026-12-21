@@ -268,6 +268,7 @@ See [AI investigation and safeguards](Architecture.md#ai-investigation-and-safeg
 | Overview | `/dashboard` | RED metrics, service health, active incidents |
 | Services | `/services` | Service list and performance |
 | Service map | `/topology` | Interactive dependency graph |
+| Anomalies | `/anomalies` | Detected changes, prior baseline, severity and trace links |
 | Logs | `/logs` | Search, filters, structured detail |
 | Traces | `/traces` | Search and waterfall |
 | Incidents | `/incidents` | Severity, status, timeline |
@@ -418,7 +419,7 @@ Release 1: observability (weeks 1–4). Release 2: intelligence (weeks 5–8). R
 - [x] Dashboard displays RED metrics and supports service/time filters.
 - [ ] Logs and traces can be searched and correlated.
 - [x] Service dependencies are discovered automatically.
-- [ ] Controlled latency/error spike produces a deduplicated anomaly.
+- [x] Controlled latency/error spike produces a deduplicated anomaly.
 - [ ] Fresh zero-volume windows after a busy baseline mark the service degraded and open one traffic-drop incident after sustained deviation. Missing observations yield unknown health and no inferred traffic-drop incident. A healthy surge keeps health healthy and opens no degradation incident.
 - [ ] Related anomalies form one incident; healthy control runs are evaluated.
 - [ ] RCA ranks probable causes with inspectable supporting evidence.

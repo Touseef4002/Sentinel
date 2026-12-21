@@ -8,7 +8,7 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Weeks 1 through 4 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
+Weeks 1 through 5 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
@@ -30,6 +30,16 @@ Performance benchmarks and operating-system crash testing are pending. The Postg
 - Rebuilt the demo and web images and ran `python demo/capture.py evaluations/local-week4.json`. The finer histogram buckets produced Healthy for each control service and Critical for each service during the fault when evaluated in separate labeled windows. Both runs are development evidence. No automated root cause ranking exists yet.
 - `node apps/web/smoke.mjs evaluations/local-week4.json` passed against the production Compose build. The map showed six calls on each edge across the two runs. The test exercised dashboard time and service filters, mobile map navigation, service drill-down, project isolation and the existing explorer and session checks. Generate a fresh ignored capture for live tests after retention expires.
 
+### Week 5 verification
+
+The [detector](Architecture.md#week-5-anomaly-detection) runs as a separate Compose service using the web image. Rebuild `web` and start both `web` and `detector` after detector changes. The dashboard, service list and map use recent evaluations for live health. The Anomalies page reads project-scoped PostgreSQL events and links to traces. Incident grouping remains pending.
+
+- `node --test apps/web/*.test.mjs` passed 12 tests. The short week 3 cascade starts an error streak and emits no sustained event. Tests cover cold starts, static and relative thresholds, variable and flat baselines, cooldown, replay, sparse traffic, counter coverage, missing exports and healthy surges.
+- `python demo/capture.py evaluations/local-week5.json --sustained` recorded 65 healthy and 65 failed requests. Zero events during control. Exactly one error-rate anomaly each for gateway, orders and payments. The confirming window ended 26.72 seconds after injection. This measures event time and excludes the five-second ingestion grace and processing time.
+- After the driver stopped, fresh unchanged exports produced Degraded health and one traffic-drop anomaly per service. Stopping the demo exporters and restarting the detector left all three services Unknown and no duplicate events. These observations used the local development stack.
+- The production build and `node apps/web/smoke.mjs evaluations/local-week5.json` passed, including anomaly service filtering, trace drill-down, denial of cross-project access and an empty result for the unrelated project. Docker Desktop was stopped with volumes preserved.
+- The detector catches up at most one minute after downtime. Thresholds need evaluation on separate workloads. The live run exercised errors and idle traffic. Latency spikes and healthy surges were checked with synthetic data.
+
 ## Constraints and evaluation context
 
 - The planning assumption is 8-10 weeks for one developer. Implement P0 first. P1 follows a stable MVP and P2 is optional for submission.
@@ -40,9 +50,9 @@ Performance benchmarks and operating-system crash testing are pending. The Postg
 
 ## Next work
 
-1. Week 5 introduces statistical anomaly detection. Evaluate 10-second windows against a prior baseline using thresholds, rolling Z-scores and EWMA. Handle cold starts, low volume, zero variance and resets.
-2. Exercise persistence, cooldown and deduplication against the early cascade and control. Generate longer runs for sustained deviations because the original three fault requests cannot establish three full abnormal windows.
-3. Distinguish fresh zero traffic after a busy baseline from missing observations and healthy surges. Incident correlation and lifecycle follow in week 6.
+1. Week 6 groups related anomalies within each project using time, dependency proximity and trace evidence. Use the persisted anomaly key and make correlation safe to replay.
+2. Add incident lifecycle, acknowledgement, resolution, reopening and in-app alerts. Show active and resolved incidents in the workspace.
+3. Verify one incident for the linked payment cascade. Keep unrelated simultaneous faults separate. Confirm a sustained traffic drop opens one incident while missing observations and healthy surges open none.
 
 ## Keeping this handoff current
 

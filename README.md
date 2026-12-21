@@ -18,7 +18,7 @@ docker compose up -d --wait
 docker compose ps
 ```
 
-Check readiness for both databases, JetStream and ingress, and that the storage worker is running. The containers communicate on the project network. To open a database shell from the host, use `docker compose exec postgres psql -U sentinel -d sentinel` or `docker compose exec clickhouse clickhouse-client --user sentinel --ask-password --database sentinel`.
+Check readiness for both databases, JetStream and ingress, and that the storage and detector workers are running. The detector shares the web image. The containers communicate on the project network. To open a database shell from the host, use `docker compose exec postgres psql -U sentinel -d sentinel` or `docker compose exec clickhouse clickhouse-client --user sentinel --ask-password --database sentinel`.
 
 Use `docker compose logs --tail=50 SERVICE` to inspect startup errors, substituting the service name. Use `docker compose down` to stop the stack and keep its named volumes.
 
@@ -49,6 +49,20 @@ In **Overview**, select the 15-minute window and apply the filter. Each checkout
 In **Log explorer**, select Error severity, search for **checkout failed**, and open a trace ID. The waterfall shows the payment failure and both affected callers. **Related logs** opens the records for that trace.
 
 Run `node --test apps/web/red.test.mjs` with Node 22+ to check the recorded cascade and metric calculations offline. To repeat the browser acceptance test, install Edge or Chromium, run `npm ci --prefix apps/web`, then run `node apps/web/smoke.mjs evaluations/local-week4.json` after the capture. Set BROWSER_PATH to a Chromium executable if Edge is unavailable. The test creates two temporary accounts and removes them on exit.
+
+## Verify anomaly detection
+
+With the demo running and no other checkout traffic, allow about three minutes for the sustained test. Use the same Node and browser setup as above.
+
+```sh
+node --test apps/web/*.test.mjs
+python demo/capture.py evaluations/local-week5.json --sustained
+node apps/web/smoke.mjs evaluations/local-week5.json
+```
+
+The driver sends 65 healthy checkouts, then 65 with an injected payment rejection. It checks PostgreSQL for a quiet control and one error-rate anomaly per affected service. The short week 3 capture cannot meet the three-window persistence rule.
+
+Open **Anomalies**, select the demo project and refresh. Compare the observed error rate with the prior average and select a service to inspect its traces. Each timestamp is the end of the confirming window. The detector waits five more seconds for telemetry before evaluation. After the test, unchanged counters can generate a separate traffic drop because the request driver stopped. Missing counter exports yield Unknown health. See [detector rules and limitations](Architecture.md#week-5-anomaly-detection).
 
 ## Send telemetry
 

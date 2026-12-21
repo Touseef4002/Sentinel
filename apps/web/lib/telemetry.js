@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { read, redFilter, decodePoints } from './clickhouse.mjs';
+import { db } from '../db.mjs';
+import { windowMs, graceMs } from './detection.mjs';
 import { summarize } from './red.mjs';
 
 const duration =
@@ -23,7 +25,7 @@ const metrics = `WITH
 SELECT service,payload
 FROM telemetry
 WHERE project={project:String} AND event_ns BETWEEN {baseline:UInt64} AND {end:UInt64}
-  AND signal='metrics' AND ${name} IN ('http.server.requests','http.server.duration','http.server.request.duration')
+  AND ${redFilter}
   AND ({service:String}='' OR service={service:String})
 WINDOW series AS (PARTITION BY service, JSONExtractRaw(payload,'resource'), JSONExtractRaw(payload,'scope'),
   JSONExtractString(metric,'name'), JSONExtractString(metric,'unit'), JSONExtractRaw(point,'attributes'),
@@ -43,30 +45,6 @@ FROM spans AS caller INNER JOIN spans AS callee
 WHERE caller.service!=callee.service
 GROUP BY source,target ORDER BY calls DESC,source,target LIMIT 2001`;
 
-async function read(sql, params) {
-  const url = new URL('http://clickhouse:8123/');
-  url.searchParams.set('database', 'sentinel');
-  url.searchParams.set('default_format', 'JSONEachRow');
-  for (const [k, v] of Object.entries(params))
-    url.searchParams.set('param_' + k, String(v));
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'X-ClickHouse-User': 'sentinel_web',
-      'X-ClickHouse-Key': readFileSync(
-        '/run/secrets/web_reader_password',
-        'utf8',
-      ),
-    },
-    body: sql,
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok)
-    throw Error('Telemetry query unavailable (' + response.status + ')');
-  const text = (await response.text()).trim();
-  return text ? text.split('\n').map((s) => JSON.parse(s)) : [];
-}
-
 export async function load(view, trace, filters) {
   const p = {
     ...filters,
@@ -80,35 +58,47 @@ export async function load(view, trace, filters) {
     p,
   );
   const where = range + byService;
+  if (view === 'anomalies') {
+    const { project, service, minutes, end, page } = filters;
+    const events = await db`SELECT service,evidence FROM anomalies
+      WHERE project=${project} AND end_ms BETWEEN ${end - minutes * 60000} AND ${end}
+        AND (${service}='' OR service=${service})
+      ORDER BY end_ms DESC,service,kind LIMIT ${pageSize + 1} OFFSET ${page * pageSize}`;
+    return {
+      services,
+      rows: events.slice(0, pageSize),
+      more: events.length > pageSize,
+    };
+  }
   if (['dashboard', 'services', 'topology'].includes(view)) {
     const map = view === 'topology';
     const filter = map ? '' : filters.service;
     const names = services
       .map((r) => r.service)
       .filter((s) => s !== 'unknown' && (!filter || filter === s));
-    const [points, links] = await Promise.all([
+    const [points, links, latest] = await Promise.all([
       read(metrics, {
         ...p,
         service: filter,
         baseline: String(BigInt(p.start) - 60000000000n),
       }),
       map ? read(dependencies, p) : [],
+      db`SELECT service,end_ms,state->>'status' AS status FROM detector_state WHERE project=${p.project}
+        AND end_ms BETWEEN ${filters.end - windowMs - graceMs - 2000} AND ${filters.end}`,
     ]);
-    const rows = summarize(
-      names,
-      points.map(({ service, payload }) => ({
-        service,
-        ...JSON.parse(payload),
-      })),
-      p.start,
-      p.end,
-    );
+    const rows = summarize(names, decodePoints(points), p.start, p.end);
+    const statuses = new Map(latest.map((r) => [r.service, r.status]));
+    const live = Date.now() - filters.end <= windowMs + graceMs;
+    for (const row of rows) {
+      if (live) row.status = statuses.get(row.service) ?? 'Unknown';
+    }
     const edges = links.filter(
       (e) => names.includes(e.source) && names.includes(e.target),
     );
     return {
       services,
       rows,
+      live,
       edges: edges.slice(0, 2000),
       limited: links.length > 2000 || services.length >= 500,
     };

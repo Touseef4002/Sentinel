@@ -7,6 +7,7 @@ const titles = {
   dashboard: 'Overview',
   services: 'Services',
   topology: 'Service map',
+  anomalies: 'Anomalies',
   logs: 'Log explorer',
   traces: 'Trace explorer',
 };
@@ -65,6 +66,81 @@ function latencyLabel(bucket) {
     (bucket.high === null ? '> ' + bucket.low : '≤ ' + bucket.high) + ' ms'
   );
 }
+function Anomalies({ data, f }) {
+  const labels = {
+    errors: 'Error rate',
+    latency: 'Slow p95',
+    drop: 'Traffic drop',
+    surge: 'Traffic surge',
+  };
+  return (
+    <section className="panel">
+      <h2>Detected changes</h2>
+      <p className="muted">
+        Each row marks three consecutive abnormal 10-second windows. Select a
+        service to inspect traces leading up to detection.
+      </p>
+      {data.rows.length ? (
+        <Grid
+          headers={[
+            'Window end (UTC)',
+            'Service',
+            'Signal',
+            'Observed',
+            'Prior EWMA',
+            'Severity',
+          ]}
+        >
+          {data.rows.map(({ service, evidence: e }) => {
+            const unit = (n) =>
+              e.kind === 'errors'
+                ? fmt(n * 100) + '%'
+                : e.kind === 'latency'
+                  ? fmt(n) + ' ms'
+                  : fmt(n) + ' req / 10 s';
+            return (
+              <tr key={JSON.stringify([service, e.kind, e.end])}>
+                <td>
+                  {new Date(e.end).toISOString().slice(0, 19).replace('T', ' ')}
+                </td>
+                <td>
+                  <a
+                    href={url('traces', {
+                      project: f.project,
+                      service,
+                      end: e.end,
+                      minutes: 15,
+                    })}
+                  >
+                    {service}
+                  </a>
+                </td>
+                <td>{labels[e.kind]}</td>
+                <td>
+                  {e.kind === 'latency' ? '> ' : ''}
+                  {unit(e.value)}
+                </td>
+                <td>{e.prior ? unit(e.prior.ewma) : '—'}</td>
+                <td>{fmt(e.score * 100)} / 100</td>
+              </tr>
+            );
+          })}
+        </Grid>
+      ) : (
+        <p>No anomalies recorded for these filters.</p>
+      )}
+      <details className="health-key">
+        <summary>How to read these values</summary>
+        <p>
+          EWMA is the exponentially weighted average before the change. A dash
+          means the baseline was empty. Latency compares the current bucket’s
+          lower limit with prior upper limits. Severity measures the size of the
+          deviation. A surge alone leaves service health unchanged.
+        </p>
+      </details>
+    </section>
+  );
+}
 function Performance({ data, f }) {
   if (!data.rows.length) return <p>No named services in this window.</p>;
   return (
@@ -72,7 +148,8 @@ function Performance({ data, f }) {
       <h2>Service performance</h2>
       <p className="muted">
         Window totals from HTTP counters. Latencies show histogram bucket
-        limits.
+        limits.{' '}
+        {data.live && 'Health uses the latest available 10-second evaluation.'}
       </p>
       <Grid
         headers={[
@@ -124,10 +201,13 @@ function Performance({ data, f }) {
       <details className="health-key">
         <summary>How health is calculated</summary>
         <p>
-          At least three requests and a counter update within 60 seconds of the
-          window end are required. Critical starts at 20% errors or p95 over 1
-          second. Degraded starts at 5% or p95 over 500 ms. Missing or
-          inconclusive measurements show Unknown.
+          The detector flags traffic drops against a busy baseline, including
+          fresh zero counts. Missing counts yield Unknown. Historical views
+          without a matching evaluation use window totals. At least three
+          requests and a counter update within 60 seconds of the window end are
+          required. Critical starts at 20% errors or p95 over 1 second. Degraded
+          starts at 5% or p95 over 500 ms. Missing or inconclusive measurements
+          show Unknown.
         </p>
       </details>
     </section>
@@ -537,6 +617,8 @@ export default function Workspace({
               <Overview {...{ data, f }} />
             ) : view === 'services' ? (
               <Performance data={data} f={f} />
+            ) : view === 'anomalies' ? (
+              <Anomalies data={data} f={f} />
             ) : view === 'topology' ? (
               <ServiceMap
                 data={data}
@@ -550,7 +632,7 @@ export default function Workspace({
             ) : (
               <Traces {...{ data, f }} />
             )}
-            {!trace && explorer && (
+            {!trace && (explorer || view === 'anomalies') && (
               <div className="paging">
                 {f.page > 0 && (
                   <a
