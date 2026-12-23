@@ -60,7 +60,7 @@ export async function load(view, trace, filters) {
   const where = range + byService;
   if (view === 'anomalies') {
     const { project, service, minutes, end, page } = filters;
-    const events = await db`SELECT service,evidence FROM anomalies
+    const events = await db`SELECT service,evidence,incident_id FROM anomalies
       WHERE project=${project} AND end_ms BETWEEN ${end - minutes * 60000} AND ${end}
         AND (${service}='' OR service=${service})
       ORDER BY end_ms DESC,service,kind LIMIT ${pageSize + 1} OFFSET ${page * pageSize}`;

@@ -11,6 +11,7 @@ const run = JSON.parse(
 ).runs.find((r) => r.label === 'cascade');
 const testID = randomUUID(),
   password = randomBytes(24).toString('hex');
+const scratch = 'check-' + testID;
 const browser = await chromium.launch({
   executablePath: process.env.BROWSER_PATH || undefined,
   channel: process.env.BROWSER_PATH ? undefined : 'msedge',
@@ -81,6 +82,82 @@ try {
       'payments',
     );
     assert.ok(await page.locator('tbody tr').count());
+    await page.goto(base + '/alerts?' + scope);
+    const cascade = page
+      .getByRole('link', { name: /#\d+ · Performance/ })
+      .first();
+    await cascade.click();
+    assert.equal(await page.locator('tbody tr').count(), 3);
+    assert.equal(await page.locator('.timeline a').count(), 2);
+    await page.getByText('Read-only access').waitFor();
+    assert.equal((await other.goto(page.url())).status(), 404);
+    const post = (p, project, action, version) =>
+      p.request.post(base + '/api/incidents', {
+        headers: { Origin: base },
+        form: {
+          project,
+          action,
+          version,
+          id: new URL(page.url()).pathname.split('/').pop(),
+        },
+        maxRedirects: 0,
+      });
+    assert.equal((await post(page, 'demo', 'Resolve', '0')).status(), 404);
+    await page.locator('.timeline a').first().click();
+    await page.getByRole('heading', { name: 'Span waterfall' }).waitFor();
+    execFileSync('docker', [
+      'compose',
+      'exec',
+      '-T',
+      'web',
+      'node',
+      'incident-check.mjs',
+      scratch,
+    ]);
+    execFileSync(process.env.PYTHON || 'python', [
+      'scripts/grant_project.py',
+      owner,
+      scratch,
+      '--manage-incidents',
+    ]);
+    await page.goto(base + '/incidents?project=' + scratch);
+    assert.equal(await page.locator('tbody tr').count(), 2);
+    await page.getByRole('link', { name: 'Alerts', exact: true }).click();
+    assert.equal(await page.locator('tbody tr').count(), 2);
+    await page
+      .locator('tbody tr')
+      .filter({ hasText: 'search' })
+      .locator('a')
+      .click();
+    assert.equal((await post(other, scratch, 'Resolve', '1')).status(), 404);
+    assert.equal((await post(page, scratch, 'Close', '1')).status(), 409);
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [action, status] of [
+      ['Acknowledge', 'Investigating'],
+      ['Identify', 'Identified'],
+      ['Monitor', 'Monitoring'],
+      ['Resolve', 'Resolved'],
+      ['Close', 'Closed'],
+      ['Reopen', 'Investigating'],
+      ['Resolve', 'Resolved'],
+    ]) {
+      await page.getByRole('button', { name: action, exact: true }).click();
+      await page
+        .locator('.incident-actions')
+        .getByText(status, { exact: true })
+        .waitFor({ timeout: 5000 });
+    }
+    assert.equal((await post(page, scratch, 'Acknowledge', '1')).status(), 409);
+    assert.equal(await page.locator('.timeline li').count(), 9);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+    console.log(
+      'Verified cascade, incident replay, alerts, project and action permissions, timeline and lifecycle transitions.',
+    );
   }
   await page.goto(base + '/dashboard?' + scope);
   await page.getByRole('link', { name: 'Service map' }).click();
@@ -179,7 +256,12 @@ try {
       'a=' + owner,
       '-v',
       'b=' + outsider,
+      '-v',
+      'scratch=' + scratch,
     ],
-    { input: "DELETE FROM web_users WHERE email IN (:'a',:'b');" },
+    {
+      input:
+        "DELETE FROM detector_state WHERE project=:'scratch'; DELETE FROM anomalies WHERE project=:'scratch'; DELETE FROM incident_events WHERE project=:'scratch'; DELETE FROM incidents WHERE project=:'scratch'; DELETE FROM web_users WHERE email IN (:'a',:'b');",
+    },
   );
 }

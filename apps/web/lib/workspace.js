@@ -1,12 +1,15 @@
 import { db } from '../db.mjs';
 import { viewer } from './session';
 import { load } from './telemetry';
+import { incidentDetail, incidentList } from './incidentQueries';
 
 export async function workspace({ req, res, params, query }) {
   res.setHeader('Cache-Control', 'private, no-store');
   const user = await viewer(req);
   if (!user) return { redirect: { destination: '/login', permanent: false } };
-  const [view = 'dashboard', trace = '', ...extra] = params?.view || [];
+  const [view = 'dashboard', detail = '', ...extra] = params?.view || [];
+  const trace = view === 'traces' ? detail : '';
+  const incidentId = view === 'incidents' ? detail : '';
   if (
     extra.length ||
     ![
@@ -14,17 +17,22 @@ export async function workspace({ req, res, params, query }) {
       'services',
       'topology',
       'anomalies',
+      'incidents',
+      'alerts',
       'logs',
       'traces',
     ].includes(view) ||
-    (trace && (view !== 'traces' || !/^[a-f0-9]{32}$/.test(trace)))
+    (detail && !trace && !incidentId) ||
+    (trace && !/^[a-f0-9]{32}$/.test(trace)) ||
+    (incidentId && !/^[1-9]\d{0,17}$/.test(incidentId))
   )
     return { notFound: true };
-  const projects = (
-    await db`SELECT project FROM project_members WHERE user_id=${user.id} ORDER BY project`
-  ).map((r) => r.project);
+  const memberships =
+    await db`SELECT project,manage_incidents FROM project_members WHERE user_id=${user.id} ORDER BY project`;
+  const projects = memberships.map((r) => r.project);
   const project = query.project ?? projects[0] ?? '';
-  if (project && !projects.includes(project)) return { notFound: true };
+  if (!projects.includes(project) && (project || projects.length || detail))
+    return { notFound: true };
   const now = Date.now();
   const f = {
     project,
@@ -62,7 +70,21 @@ export async function workspace({ req, res, params, query }) {
   }
   let data = { rows: [], services: [] };
   try {
-    if (project) data = await load(view, trace, f);
+    if (incidentId) {
+      data = await incidentDetail(project, incidentId);
+      if (!data) return { notFound: true };
+      data.canManage = memberships.find(
+        (m) => m.project === project,
+      ).manage_incidents;
+    } else if (project && ['incidents', 'alerts'].includes(view)) {
+      data = await incidentList(view, f);
+      data.services =
+        await db`SELECT DISTINCT unnest(services) AS service FROM incidents
+        WHERE project=${project} ORDER BY service LIMIT 500`;
+    } else if (project) {
+      data = await load(view, trace, f);
+      if (view === 'dashboard') data.incidents = await incidentList(view, f);
+    }
   } catch (error) {
     console.error('Workspace read failed', view, error.message);
     res.statusCode = 503;

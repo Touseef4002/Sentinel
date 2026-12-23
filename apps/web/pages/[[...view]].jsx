@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ServiceMap from '../ServiceMap';
+import { IncidentList, Investigation } from '../Incidents';
 import { workspace } from '../lib/workspace';
 export const getServerSideProps = workspace;
 
@@ -8,6 +9,8 @@ const titles = {
   services: 'Services',
   topology: 'Service map',
   anomalies: 'Anomalies',
+  incidents: 'Incidents',
+  alerts: 'Alerts',
   logs: 'Log explorer',
   traces: 'Trace explorer',
 };
@@ -89,9 +92,10 @@ function Anomalies({ data, f }) {
             'Observed',
             'Prior EWMA',
             'Severity',
+            'Incident',
           ]}
         >
-          {data.rows.map(({ service, evidence: e }) => {
+          {data.rows.map(({ service, evidence: e, incident_id }) => {
             const unit = (n) =>
               e.kind === 'errors'
                 ? fmt(n * 100) + '%'
@@ -122,6 +126,19 @@ function Anomalies({ data, f }) {
                 </td>
                 <td>{e.prior ? unit(e.prior.ewma) : '—'}</td>
                 <td>{fmt(e.score * 100)} / 100</td>
+                <td>
+                  {incident_id ? (
+                    <a
+                      href={url('incidents/' + incident_id, {
+                        project: f.project,
+                      })}
+                    >
+                      #{incident_id}
+                    </a>
+                  ) : (
+                    '—'
+                  )}
+                </td>
               </tr>
             );
           })}
@@ -510,18 +527,31 @@ export default function Workspace({
         <header className="top">
           <span>Workspace / {f.project || 'Projects'}</span>
           <a
-            href={url(trace ? 'traces/' + trace : view, {
-              ...f,
-              end: '',
-              cursor: '',
-              direction: 'next',
-              page: 0,
-            })}
+            href={url(
+              data.incident
+                ? 'incidents/' + data.incident.id
+                : trace
+                  ? 'traces/' + trace
+                  : view,
+              {
+                ...f,
+                end: '',
+                cursor: '',
+                direction: 'next',
+                page: 0,
+              },
+            )}
           >
             Refresh
           </a>
         </header>
-        <h1>{trace ? 'Trace detail' : titles[view]}</h1>
+        <h1>
+          {data.incident
+            ? 'Incident #' + data.incident.id
+            : trace
+              ? 'Trace detail'
+              : titles[view]}
+        </h1>
         {!projects.length ? (
           <section className="panel">
             <h2>Project access required</h2>
@@ -531,7 +561,7 @@ export default function Workspace({
           </section>
         ) : (
           <>
-            {!trace && (
+            {!trace && !data.incident && (
               <form className="filters" method="get">
                 <input type="hidden" name="end" value={f.end} />
                 <label>
@@ -611,10 +641,20 @@ export default function Workspace({
                 the time window.
               </p>
             )}
-            {trace ? (
+            {data.incident ? (
+              <Investigation {...{ data, f, url, Grid }} />
+            ) : view === 'incidents' || view === 'alerts' ? (
+              <IncidentList {...{ data, f, view, url, Grid }} />
+            ) : trace ? (
               <Waterfall {...{ data, f, trace }} />
             ) : view === 'dashboard' ? (
-              <Overview {...{ data, f }} />
+              <>
+                <Overview {...{ data, f }} />
+                <IncidentList
+                  data={data.incidents}
+                  {...{ f, view, url, Grid }}
+                />
+              </>
             ) : view === 'services' ? (
               <Performance data={data} f={f} />
             ) : view === 'anomalies' ? (
@@ -632,35 +672,38 @@ export default function Workspace({
             ) : (
               <Traces {...{ data, f }} />
             )}
-            {!trace && (explorer || view === 'anomalies') && (
-              <div className="paging">
-                {f.page > 0 && (
-                  <a
-                    href={url(view, {
-                      ...f,
-                      cursor: data.first,
-                      direction: 'previous',
-                      page: f.page - 1,
-                    })}
-                  >
-                    Previous
-                  </a>
-                )}
-                <span>Page {f.page + 1}</span>
-                {data.more && f.page < 333 && (
-                  <a
-                    href={url(view, {
-                      ...f,
-                      cursor: data.last,
-                      direction: 'next',
-                      page: f.page + 1,
-                    })}
-                  >
-                    Next
-                  </a>
-                )}
-              </div>
-            )}
+            {!trace &&
+              !data.incident &&
+              (explorer ||
+                ['anomalies', 'incidents', 'alerts'].includes(view)) && (
+                <div className="paging">
+                  {f.page > 0 && (
+                    <a
+                      href={url(view, {
+                        ...f,
+                        cursor: data.first,
+                        direction: 'previous',
+                        page: f.page - 1,
+                      })}
+                    >
+                      Previous
+                    </a>
+                  )}
+                  <span>Page {f.page + 1}</span>
+                  {data.more && f.page < 333 && (
+                    <a
+                      href={url(view, {
+                        ...f,
+                        cursor: data.last,
+                        direction: 'next',
+                        page: f.page + 1,
+                      })}
+                    >
+                      Next
+                    </a>
+                  )}
+                </div>
+              )}
           </>
         )}
       </main>

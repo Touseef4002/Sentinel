@@ -3,6 +3,7 @@ import { db } from './db.mjs';
 import { read, redFilter, decodePoints } from './lib/clickhouse.mjs';
 import { summarize } from './lib/red.mjs';
 import { evaluate, windowMs, graceMs } from './lib/detection.mjs';
+import { correlatePending } from './lib/correlation.mjs';
 
 const ns = (ms) => String(BigInt(ms) * 1000000n);
 const source = `FROM telemetry WHERE ${redFilter} AND service!='unknown'
@@ -67,6 +68,7 @@ while (true) {
   const end = Math.floor((Date.now() - graceMs) / windowMs) * windowMs;
   try {
     await tick(end);
+    await correlatePending(end);
   } catch (error) {
     console.error('Detection poll failed', error.code ?? error.name);
   }

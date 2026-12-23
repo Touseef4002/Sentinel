@@ -412,6 +412,34 @@ h2 {
 .performance td {
   white-space: nowrap;
 }
+.incident-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.incident-actions strong {
+  margin-right: auto;
+}
+.timeline {
+  list-style: none;
+  padding: 0;
+  margin-bottom: 0;
+}
+.timeline li {
+  display: flex;
+  gap: 12px 32px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  flex-wrap: wrap;
+}
+.timeline small {
+  font-variant-numeric: tabular-nums;
+}
+.timeline li,
+.investigation h2 {
+  overflow-wrap: anywhere;
+}
 .health-key {
   margin-top: 16px;
   font-size: 14px;

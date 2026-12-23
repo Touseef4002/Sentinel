@@ -64,6 +64,14 @@ The driver sends 65 healthy checkouts, then 65 with an injected payment rejectio
 
 Open **Anomalies**, select the demo project and refresh. Compare the observed error rate with the prior average and select a service to inspect its traces. Each timestamp is the end of the confirming window. The detector waits five more seconds for telemetry before evaluation. After the test, unchanged counters can generate a separate traffic drop because the request driver stopped. Missing counter exports yield Unknown health. See [detector rules and limitations](Architecture.md#week-5-anomaly-detection).
 
+## Investigate and manage incidents
+
+Rebuild `web` and start both `web` and `detector` when upgrading. The database initializer preserves existing memberships as read-only. A local operator can grant lifecycle actions to a registered account with `python scripts/grant_project.py your-email@example.org demo --manage-incidents`. Refresh after the grant.
+
+Open **Incidents** for active and recently resolved investigations, or **Alerts** for critical notifications. Select an incident to review affected services and its timeline. Follow a dependency link to the observed trace, or open the service logs. **Acknowledge** starts an investigation. **Identify** and **Monitor** advance it. You can also resolve an active incident directly, close a resolved one, or reopen it. Refresh to see new alerts.
+
+To verify correlation on the isolated demo, use the sustained capture above. Before changing the demo incident, run `python demo/incident_replay.py evaluations/local-week5.json`. It resends the five spans of a failed checkout and verifies that one incident, one timeline entry and one alert remain. Use a fresh run after a quiet interval of at least five minutes to avoid grouping a recurrence with an earlier incident. The sustained browser test also exercises lifecycle permissions and replay in a temporary project, then removes the test records.
+
 ## Send telemetry
 
 Point an OTLP SDK at `http://127.0.0.1:4318` for HTTP/protobuf or `127.0.0.1:4317` for plaintext local gRPC. Set the exporter header `Authorization: Bearer <ingestion key>`. For HTTP JSON or protobuf send POST requests to `/v1/logs`, `/v1/metrics` or `/v1/traces`.
