@@ -1,4 +1,5 @@
 import { transitions } from './lib/incidents.mjs';
+import Ranking from './Ranking';
 
 const utc = (ms) =>
   new Date(Number(ms)).toISOString().slice(0, 19).replace('T', ' ');
@@ -125,6 +126,7 @@ export function Investigation({ data, f, url, Grid }) {
       {data.truncated && (
         <p>Showing up to 100 recent signals and 100 timeline entries.</p>
       )}
+      <Ranking {...{ data, f, url, utc }} />
       <section className="panel">
         <h2>Affected services</h2>
         <Grid
@@ -156,8 +158,14 @@ export function Investigation({ data, f, url, Grid }) {
                 </td>
                 <td>{utc(e.end)}</td>
                 <td>
-                  <a href={url('logs', scope)}>Logs</a> /{' '}
-                  <a href={url('traces', scope)}>Traces</a>
+                  {e.end < data.analysis.expiresBefore ? (
+                    'Expired'
+                  ) : (
+                    <>
+                      <a href={url('logs', scope)}>Logs</a> /{' '}
+                      <a href={url('traces', scope)}>Traces</a>
+                    </>
+                  )}
                 </td>
               </tr>
             );
@@ -184,15 +192,21 @@ export function Investigation({ data, f, url, Grid }) {
                 ))}
                 {event.details.edges?.map((edge) => (
                   <div key={edge.trace + edge.source + edge.target}>
-                    <a
-                      href={url('traces/' + edge.trace, {
-                        project: f.project,
-                        minutes: 15,
-                        end: event.at_ms,
-                      })}
-                    >
-                      {edge.source} → {edge.target}
-                    </a>
+                    {event.at_ms < data.analysis.expiresBefore ? (
+                      <span>
+                        {edge.source} → {edge.target} (trace expired)
+                      </span>
+                    ) : (
+                      <a
+                        href={url('traces/' + edge.trace, {
+                          project: f.project,
+                          minutes: 15,
+                          end: event.at_ms,
+                        })}
+                      >
+                        {edge.source} → {edge.target}
+                      </a>
+                    )}
                   </div>
                 ))}
               </div>

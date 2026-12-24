@@ -8,7 +8,7 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Weeks 1 through 6 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
+Weeks 1 through 7 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
@@ -27,7 +27,7 @@ Performance benchmarks and operating-system crash testing are pending. The Postg
 [Service discovery and RED metrics](Architecture.md#week-4-service-discovery-and-red-metrics) run on demand in the workspace. Overview and Services share the calculations. Service map shows observed calls, health labels and links to the selected service's metrics, traces and logs.
 
 - `node --test apps/web/red.test.mjs` passed six tests covering resets, deltas, pooled histogram ranks, incomplete and stale data, graph layout and the week 3 capture. All six traces showed gateway → orders → payments. The control had zero 5xx responses. During the cascade, payments returned three 503s and each caller returned three 502s. The original 0–5 second bucket leaves control health Unknown.
-- Rebuilt the demo and web images and ran `python demo/capture.py evaluations/local-week4.json`. The finer histogram buckets produced Healthy for each control service and Critical for each service during the fault when evaluated in separate labeled windows. Both runs are development evidence. No automated root cause ranking exists yet.
+- Rebuilt the demo and web images and ran `python demo/capture.py evaluations/local-week4.json`. The finer histogram buckets produced Healthy for each control service and Critical for each service during the fault when evaluated in separate labeled windows. Both runs are development evidence.
 - `node apps/web/smoke.mjs evaluations/local-week4.json` passed against the production Compose build. The map showed six calls on each edge across the two runs. The test exercised dashboard time and service filters, mobile map navigation, service drill-down, project isolation and the existing explorer and session checks. Generate a fresh ignored capture for live tests after retention expires.
 
 ### Week 5 verification
@@ -49,6 +49,15 @@ The [incident worker and lifecycle](Architecture.md#week-6-incident-correlation-
 - `node --test apps/web/*.test.mjs` passed 16 tests. The production Compose build and `node apps/web/smoke.mjs evaluations/local-week6.json` passed. The browser followed an observed dependency into its trace. A temporary project checked separate simultaneous faults, surge exclusion, replay, one-time warning escalation, permission checks, stale submissions, mobile width and the full lifecycle including reopening. Temporary records were removed.
 - Thresholds and time windows are development choices. Data gaps can split related signals. Unrelated signals on one service can still overlap. The tests above are development evidence, separate from held-out evaluation.
 
+### Week 7 verification
+
+The [deterministic ranking](Architecture.md#week-7-deterministic-root-cause-analysis) is computed when an authorized user opens an incident. See `apps/web/lib/evidence.mjs` for bounded project reads and `apps/web/lib/ranking.mjs` for scoring. No separate model or ranking worker is required. Rankings can change with late or expired telemetry. Mechanism assessment remains undetermined.
+
+- `node --test apps/web/*.test.mjs` passed 22 tests. The original week 3 fault was shorter than the detector persistence threshold, so its offline test evaluates localization separately. Severity alone tied all three services. Adding trace ancestry placed payments first, then orders and gateway. The matched control produced no candidates. This is a development replay. A missed detection would still count as a miss in the end-to-end evaluation.
+- The first sustained run during a concurrent Docker image build lost one payment span and a log batch to HTTP 429 backpressure. The capture correctly failed its five-spans-per-checkout assertion. Build before running the demo and keep this loss visible in the week 9 load evaluation.
+- The isolated repeat of `python demo/capture.py evaluations/local-week7.json --sustained` captured 65 healthy and 65 failed checkouts. Zero control anomalies. Three error anomalies formed one incident, with confirming windows ending 37.674 seconds after injection. The sampled ranking was payments 100, orders 87.5, gateway 75. The first-ranked service matched the injected origin in this one development run. Top-3 is inapplicable with three candidates. No held-out accuracy is claimed.
+- The production build and `node apps/web/smoke.mjs evaluations/local-week7.json` passed with Ollama stopped. The incident view showed HTTP 503 on payments and HTTP 502 on the callers. Browser checks covered mobile width, the highlighted payment span and log, authorization and the existing incident lifecycle. With ClickHouse stopped, the same investigation returned three tied scores of 60 from PostgreSQL with an explicit availability warning and no raw evidence links in the ranking.
+
 ## Constraints and evaluation context
 
 - The planning assumption is 8-10 weeks for one developer. Implement P0 first. P1 follows a stable MVP and P2 is optional for submission.
@@ -59,9 +68,9 @@ The [incident worker and lifecycle](Architecture.md#week-6-incident-correlation-
 
 ## Next work
 
-1. Week 7 adds deterministic graph-based root cause ranking to the incident investigation. Start with the stored anomaly evidence, observed dependency trace IDs and project-scoped incident window.
-2. Retrieve bounded supporting logs, metrics and traces. Show score components and missing evidence. Keep proposed failure mechanisms separate from ranked services.
-3. Evaluate the early payment cascade and healthy control with Ollama stopped. Compare against a threshold-only baseline and keep held-out runs separate.
+1. Week 8 adds asynchronous local incident reports. Start with the authorized ranking output and bounded evidence identifiers. Snapshot evidence used for each report and keep service localization separate from any mechanism hypothesis.
+2. Validate the schema and every reference against the incident's evidence. Treat telemetry as untrusted input. Allow only suggested, non-executing remediation steps.
+3. Exercise disabled, unavailable and timed-out Ollama, malformed output and unsupported references. Keep the deterministic view available in every case and reserve independent evaluation runs for week 9.
 
 ## Keeping this handoff current
 

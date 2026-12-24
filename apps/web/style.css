@@ -412,6 +412,86 @@ h2 {
 .performance td {
   white-space: nowrap;
 }
+tr:target,
+.span:target {
+  background: var(--selected);
+}
+.candidate {
+  border-top: 1px solid var(--line);
+}
+.candidate summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(70px, 34%) 92px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+}
+.rank-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.rank-name::before {
+  content: '▸';
+  margin-right: 10px;
+  color: var(--muted);
+}
+.candidate[open] .rank-name::before {
+  content: '▾';
+}
+.rank-meter {
+  background: var(--line);
+  height: 7px;
+}
+.rank-meter i {
+  display: block;
+  background: var(--accent);
+  height: 100%;
+}
+.candidate strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.rank-content {
+  padding: 0 0 16px 20px;
+  overflow-wrap: anywhere;
+}
+.rank-content dl {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.rank-content dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.rank-content dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rank-content p {
+  margin-bottom: 6px;
+}
+.rank-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .candidate summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .rank-meter {
+    display: none;
+  }
+  .rank-content {
+    padding-left: 0;
+  }
+  .rank-content dl {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
 .incident-actions {
   display: flex;
   align-items: center;

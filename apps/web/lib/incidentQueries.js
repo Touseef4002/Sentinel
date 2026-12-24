@@ -1,4 +1,5 @@
 import { db } from '../db.mjs';
+import { investigate } from './evidence.mjs';
 
 export async function incidentDetail(project, id) {
   const [incident] =
@@ -11,10 +12,13 @@ export async function incidentDetail(project, id) {
   const signals =
     await db`SELECT service,evidence FROM anomalies WHERE project=${project}
     AND incident_id=${id} ORDER BY end_ms DESC,service,kind LIMIT 101`;
+  const rows = signals.slice(0, 100);
+  const timeline = history.slice(0, 100);
   return {
     incident,
-    history: history.slice(0, 100),
-    rows: signals.slice(0, 100),
+    analysis: await investigate(incident, rows, timeline),
+    history: timeline,
+    rows,
     truncated: history.length > 100 || signals.length > 100,
   };
 }

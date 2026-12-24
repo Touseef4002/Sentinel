@@ -313,7 +313,7 @@ function Logs({ data, f }) {
               sev = Number(r.severity);
             const msg = rec.body?.stringValue ?? JSON.stringify(rec.body ?? {});
             return (
-              <tr key={r.id} data-record={r.id}>
+              <tr key={r.id} id={'record-' + r.id} data-record={r.id}>
                 <td className="mono">{time(r.event_ns)}</td>
                 <td>{r.service}</td>
                 <td className={sev >= 17 ? 'bad' : ''}>
@@ -444,7 +444,7 @@ function Waterfall({ data, f, trace }) {
       </p>
       {data.truncated && <p>Showing the first 1,000 spans in this window.</p>}
       {ordered.map(([s, d]) => (
-        <div className="span" key={s.span_id}>
+        <div className="span" id={'span-' + s.span_id} key={s.span_id}>
           <div style={{ paddingLeft: Math.min(d, 8) * 10 }}>
             <b>{s.service}</b> {s.rec.name}
             <small>

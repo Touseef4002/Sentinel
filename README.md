@@ -72,6 +72,14 @@ Open **Incidents** for active and recently resolved investigations, or **Alerts*
 
 To verify correlation on the isolated demo, use the sustained capture above. Before changing the demo incident, run `python demo/incident_replay.py evaluations/local-week5.json`. It resends the five spans of a failed checkout and verifies that one incident, one timeline entry and one alert remain. Use a fresh run after a quiet interval of at least five minutes to avoid grouping a recurrence with an earlier incident. The sustained browser test also exercises lifecycle permissions and replay in a temporary project, then removes the test records.
 
+## Inspect root cause candidates
+
+Open a performance incident from **Alerts** or **Incidents**. Expand a service under **Root cause candidates** to see how anomaly severity, timing, caller impact and supporting evidence contributed to its score. Follow a failed span or error log to inspect the highlighted record. The ranking works with Ollama stopped.
+
+In the sustained checkout demo, look for payments ahead of orders and gateway. All three can show the same error rate. A trace through payments shows both affected callers upstream. The score helps prioritize investigation. It does not prove the failure mechanism.
+
+Run `node --test apps/web/ranking.test.mjs` to compare the committed week 3 fault and control offline. The short fault exercises ranking in isolation. Use the sustained capture and browser test above for the full detection and investigation path. See [ranking rules and evidence limits](Architecture.md#week-7-deterministic-root-cause-analysis).
+
 ## Send telemetry
 
 Point an OTLP SDK at `http://127.0.0.1:4318` for HTTP/protobuf or `127.0.0.1:4317` for plaintext local gRPC. Set the exporter header `Authorization: Bearer <ingestion key>`. For HTTP JSON or protobuf send POST requests to `/v1/logs`, `/v1/metrics` or `/v1/traces`.

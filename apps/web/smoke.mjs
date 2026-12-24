@@ -90,6 +90,33 @@ try {
     assert.equal(await page.locator('tbody tr').count(), 3);
     assert.equal(await page.locator('.timeline a').count(), 2);
     await page.getByText('Read-only access').waitFor();
+    assert.deepEqual(await page.locator('.rank-name').allTextContents(), [
+      'payments',
+      'orders',
+      'gateway',
+    ]);
+    const firstRank = page.locator('.candidate').first();
+    assert.match(await firstRank.innerText(), /100% errors/);
+    assert.match(await firstRank.innerText(), /gateway, orders/);
+    assert.match(await firstRank.innerText(), /HTTP 503/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    const incidentURL = page.url();
+    await firstRank.getByRole('link', { name: /Error log/ }).click();
+    await page.locator('tr:target').waitFor();
+    assert.match(await page.locator('tr:target').innerText(), /payments/);
+    assert.equal((await other.goto(page.url())).status(), 404);
+    await page.goto(incidentURL);
+    await firstRank.getByRole('link', { name: /Failed span/ }).click();
+    await page.getByRole('heading', { name: 'Span waterfall' }).waitFor();
+    assert.match(await page.locator('.span:target').innerText(), /payments/);
+    assert.equal(await page.locator('.span').count(), 5);
+    await page.goto(incidentURL);
+    await page.setViewportSize({ width: 1280, height: 720 });
     assert.equal((await other.goto(page.url())).status(), 404);
     const post = (p, project, action, version) =>
       p.request.post(base + '/api/incidents', {
@@ -130,6 +157,8 @@ try {
       .locator('a')
       .click();
     assert.equal((await post(other, scratch, 'Resolve', '1')).status(), 404);
+    await page.getByText(/No affected caller path/).waitFor();
+    assert.equal(await page.locator('.rank-links a').count(), 0);
     assert.equal((await post(page, scratch, 'Close', '1')).status(), 409);
     await page.setViewportSize({ width: 390, height: 844 });
     for (const [action, status] of [

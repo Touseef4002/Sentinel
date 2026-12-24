@@ -88,9 +88,22 @@ The detector processes up to 30 pending project windows per poll, oldest first, 
 - Project read grants remain read-only by default. The operator can add `manage_incidents` through the grant script. Same-origin POST requests to `/api/incidents` require a session, current management permission, incident ID, expected version and an allowed action. A row lock and version check protect against stale or repeated submissions. Record the actor and resulting state in the same transaction.
 - Acknowledgement moves Detected to Investigating. Identify and Monitor advance the investigation. Managers can resolve any active incident, close a resolved one or reopen a resolved or closed one for investigation. New matching symptoms after resolution or closure return the incident to Detected. The workspace shows five recent incidents on Overview, 30 per list page and up to 100 recent signals and timeline entries per detail page. Status reflects the latest update. Raw trace and log links depend on ClickHouse retention.
 
-## Planned ranking
+## Week 7 deterministic root cause analysis
 
-Correlate anomalies within the project using time, graph proximity and shared evidence. Rank services by normalized anomaly severity (0.35), temporal precedence (0.25), dependency impact (0.25) and error or trace evidence (0.15). Treat scores as heuristic ranks. Keep the proposed failure mechanism and its evidence separate from service localization. Detailed behavioral requirements are in PRD sections 5.3 and 5.6 through 5.9.
+The incident detail request computes a ranking on the server after checking project membership. The PostgreSQL incident supplies the project, onset, last signal, linked anomalies and example traces. The browser cannot supply an alternative evidence window or trace set. The ranking is a read-only calculation with no model, queue or separate database snapshot. Late telemetry or retention can change it on refresh.
+
+Use the last 15 minutes at most, ending at the last incident signal and starting no earlier than onset. Read up to 100 linked anomalies and 100 timeline entries. ClickHouse queries independently constrain project and event time. Choose at most 24 traces touching anomalous services, prioritizing timeline references, then errors. Retrieve up to 800 spans and 200 error logs from those traces. Return only the fields needed for scoring and navigation. Log text and arbitrary attributes stay out of the ranking. The normal explorers enforce membership again when a user follows an evidence link.
+
+Start with services that have linked anomalies. Walk each qualifying span's parent IDs within its own trace. A downstream service can join the ranking without a metric anomaly if an affected service appears in its ancestry. Ignore unrelated branches and stop at a repeated or missing parent. A qualifying observation is a failed span, a span over 50 ms during a latency incident, or a span carrying a matching error log. Match logs by service, trace ID and span ID. Count each distinct affected caller once across the sample. For traffic drops, use the metric evidence alone because the earlier calls used for correlation may be healthy.
+
+| Component | Maximum points | Calculation |
+|---|---:|---|
+| Anomaly severity | 35 | Highest linked detector score multiplied by 35 |
+| Temporal precedence | 25 | Earliest onset earns 25. Subtract one sixth for each full 10 seconds of delay, down to zero. This tolerates small timing differences. |
+| Dependency impact | 25 | Fraction of other affected services found among direct and indirect callers, multiplied by 25 |
+| Supporting evidence | 15 | 7.5 for a failed or qualifying latency span and 7.5 for a linked error log |
+
+Missing features contribute zero. Order by total, then service name for stability. Display up to 20 candidates, identify ties and warn about sampling, missing paths and unavailable evidence. When ClickHouse is unavailable or raw data has expired, the operator can still review stored metrics and update the incident. A score measures relative evidence, not probability. The mechanism remains undetermined. Deployment events have no ingestion source yet.
 
 ## System architecture
 
@@ -106,9 +119,9 @@ flowchart TD
     I[(PostgreSQL state)] --> N
     G --> I
     I --> G
-    I --> J[Planned RCA]
+    I --> J[Server-side candidate ranking]
     H --> J
-    J --> I
+    J --> N
     J --> K[Python AI investigation service]
     K --> L[Ollama local model]
     L --> K
@@ -159,7 +172,7 @@ Existing hardware, electricity and internet are not included in the ₹0 softwar
 | anomalies | project, end_ms, service, kind (composite key), evidence (JSONB), incident_id |
 | incidents | project, id, category, services, severity, status, version, start_ms, last_ms, updated_ms, alert_ms |
 | incident_events | project, incident_id, version, at_ms, action, actor_id, details, alert |
-| root_cause_candidates | incident_id, service_id, score, features |
+| root_cause_candidates (planned snapshots) | incident_id, service_id, score, features |
 | ai_reports | incident_id, report_json, model, prompt_version, created_at |
 | incident_evidence | incident_id, signal_type, reference_id |
 | alert_rules (planned) | project_id, condition |
