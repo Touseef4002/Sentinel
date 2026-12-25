@@ -62,4 +62,11 @@ for _ in range(20):
 else:
     raise AssertionError("replay did not reach storage")
 assert len(stored()) == 1
+assert secret not in latest[0]["payload"] and "[REDACTED]" in latest[0]["payload"]
+diagnostics = subprocess.check_output(compose + ["--profile", "ai", "--profile", "demo",
+                                      "logs", "--since", "10m"], stderr=subprocess.STDOUT)
+assert secret.encode() not in diagnostics
+reports = subprocess.check_output(compose + ["exec", "-T", "postgres", "psql", "-XAt",
+                                  "-U", "sentinel", "-c", "SELECT report FROM ai_reports"])
+assert secret.encode() not in reports
 print("Verified authentication, project scope, redaction, durable recovery and one logical row after replay")

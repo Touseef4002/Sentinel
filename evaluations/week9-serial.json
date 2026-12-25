@@ -1,0 +1,220 @@
+{
+  "frozen_at": "51fc448",
+  "runs": [
+    {
+      "arm": "cascade",
+      "suffix": "-0-1d191bbb08",
+      "port": 18080,
+      "origin": "payments",
+      "mechanism": "payment rejection",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798237383777,
+        "first_trace": "e88aab3ef15bac9440c93470443d7bea",
+        "end": 1798237453777,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237453778,
+      "test": {
+        "start": 1798237454656,
+        "first_trace": "d07b3231361ab2d081c30cfdf7b05d70",
+        "end": 1798237519656,
+        "responses": {
+          "502": 65
+        }
+      },
+      "events": [
+        {
+          "service": "gateway-0-1d191bbb08",
+          "kind": "errors",
+          "end_ms": 1798237480000,
+          "incident_id": 26,
+          "seen": 1798237481842
+        },
+        {
+          "service": "orders-0-1d191bbb08",
+          "kind": "errors",
+          "end_ms": 1798237490000,
+          "incident_id": 26,
+          "seen": 1798237481842
+        },
+        {
+          "service": "payments-0-1d191bbb08",
+          "kind": "errors",
+          "end_ms": 1798237490000,
+          "incident_id": 26,
+          "seen": 1798237481842
+        }
+      ],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "detected_ms": 28064,
+      "window_ms": 26222,
+      "mechanism_result": "undetermined",
+      "threshold": [
+        "gateway",
+        "orders",
+        "payments"
+      ],
+      "graph": [
+        "payments",
+        "orders",
+        "gateway"
+      ],
+      "count": 3,
+      "report": {
+        "source": "local",
+        "elapsed_ms": 28903,
+        "citations": [
+          "M1",
+          "T1",
+          "L1"
+        ],
+        "verified": [
+          "M1",
+          "T1",
+          "L1"
+        ],
+        "explanation": "The leading service is warranting investigation due to multiple reported issues including 100% error rate, a failed span HTTP 503 response, and an associated linked error log entry.",
+        "facts": {
+          "M1": "100% errors",
+          "T1": "Failed span HTTP 503",
+          "L1": "Linked error log"
+        }
+      }
+    }
+  ],
+  "summary": {
+    "faults": 1,
+    "controls": 1,
+    "tp": 1,
+    "fp": 0,
+    "fn": 0,
+    "extra_incidents": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "median_detection_ms": 28064,
+    "top1": {
+      "threshold": 0,
+      "graph": 1
+    },
+    "eligible_top3": 0,
+    "graph_top3": null,
+    "mechanism_undetermined": 1,
+    "published_ai": 1,
+    "citations": 3,
+    "verified": 3
+  },
+  "queries": {
+    "dashboard": {
+      "ms": [
+        357.7,
+        257.7,
+        268.0,
+        367.1,
+        497.5,
+        186.6,
+        284.8,
+        137.6,
+        136.4,
+        170.5,
+        189.2,
+        123.9,
+        138.4,
+        168.8,
+        117.8,
+        166.7,
+        129.3,
+        174.2,
+        132.3,
+        140.0,
+        132.7,
+        119.0,
+        126.5,
+        114.3,
+        125.5,
+        129.2,
+        122.3,
+        156.2,
+        170.1,
+        138.1
+      ],
+      "p95_ms": 367.1
+    },
+    "logs": {
+      "ms": [
+        42.5,
+        52.5,
+        48.2,
+        51.8,
+        48.8,
+        47.4,
+        71.7,
+        44.8,
+        46.4,
+        66.3,
+        63.2,
+        35.6,
+        36.4,
+        38.1,
+        50.4,
+        48.0,
+        34.1,
+        80.3,
+        65.3,
+        46.9,
+        72.7,
+        57.6,
+        45.9,
+        41.0,
+        39.7,
+        124.6,
+        38.2,
+        39.0,
+        66.9,
+        64.3
+      ],
+      "p95_ms": 80.3
+    }
+  },
+  "diagnostic_replay": [
+    {
+      "suffix": "-0-1d191bbb08",
+      "points": 210,
+      "threshold": [
+        "gateway",
+        "orders",
+        "payments"
+      ],
+      "graph": [
+        "payments",
+        "orders",
+        "gateway"
+      ]
+    }
+  ],
+  "warm_repeat": {
+    "source": "local",
+    "elapsed_ms": 6249,
+    "citations": [
+      "M1",
+      "T1",
+      "L1"
+    ],
+    "verified": [
+      "M1",
+      "T1",
+      "L1"
+    ],
+    "explanation": "The leading service is warranting investigation due to multiple reported issues including 100% error rate, a failed span HTTP 503 response, and an associated linked error log entry.",
+    "facts": {
+      "M1": "100% errors",
+      "T1": "Failed span HTTP 503",
+      "L1": "Linked error log"
+    }
+  }
+}

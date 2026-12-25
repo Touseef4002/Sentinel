@@ -23,10 +23,11 @@ from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk._logs import LoggerProvider
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 
-service = os.environ["OTEL_SERVICE_NAME"]
+name = os.environ["OTEL_SERVICE_NAME"]
+service, _, suffix = name.partition("-")
 routes = {"gateway": "/checkout", "orders": "/orders", "payments": "/payments"}
 next_service = {"gateway": "orders", "orders": "payments"}.get(service)
-resource = Resource.create({"service.name": service})
+resource = Resource.create({"service.name": name})
 headers = {"Authorization": "Bearer " + Path("/run/secrets/demo_key").read_text().strip()}
 endpoint = "http://ingress:4318/v1/"
 provider = TracerProvider(resource=resource)
@@ -67,6 +68,8 @@ class Handler(BaseHTTPRequestHandler):
             self.path, context=propagate.extract(self.headers), kind=SpanKind.SERVER
         ) as span:
             try:
+                if service == "orders" and Path("/tmp/sentinel-delay").exists():
+                    time.sleep(0.65)
                 if service == "payments" and Path("/tmp/sentinel-payment-fault").exists():
                     status = 503
                     span.set_status(Status(StatusCode.ERROR))
@@ -75,7 +78,8 @@ class Handler(BaseHTTPRequestHandler):
                     with tracer.start_as_current_span(route, kind=SpanKind.CLIENT):
                         headers = {}
                         propagate.inject(headers)
-                        request = Request(f"http://{next_service}:8080{route}", headers=headers)
+                        host = next_service + ("-" + suffix if suffix else "")
+                        request = Request(f"http://{host}:8080{route}", headers=headers)
                         with urlopen(request, timeout=3 if service == "orders" else 5) as reply:
                             reply.read()
             except (URLError, OSError) as error:

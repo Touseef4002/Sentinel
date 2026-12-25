@@ -1,0 +1,441 @@
+{
+  "frozen_at": "51fc448",
+  "runs": [
+    {
+      "arm": "cascade",
+      "suffix": "-0-c18d00934b",
+      "port": 18080,
+      "origin": "payments",
+      "mechanism": "payment rejection",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798236986156,
+        "first_trace": "d52deb9b692c77bf5f9a6b32e53a7fe2",
+        "end": 1798237056156,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237056156,
+      "test": {
+        "start": 1798237057489,
+        "first_trace": "681d21be65b1811b29a3f1ca8a0abcd8",
+        "end": 1798237122489,
+        "responses": {
+          "502": 65
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "mechanism_result": "undetermined",
+      "count": 0,
+      "threshold": [],
+      "graph": []
+    },
+    {
+      "arm": "latency",
+      "suffix": "-1-c18d00934b",
+      "port": 18081,
+      "origin": "orders",
+      "mechanism": "650 ms orders delay",
+      "kind": "latency",
+      "status": 200,
+      "control": {
+        "start": 1798236986176,
+        "first_trace": "4fe70c4b601092268c937c51dca8c8b6",
+        "end": 1798237056177,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237056177,
+      "test": {
+        "start": 1798237057494,
+        "first_trace": "af19151aea62319e546f81e9af4fcdc4",
+        "end": 1798237122494,
+        "responses": {
+          "200": 65
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "mechanism_result": "undetermined",
+      "count": 0,
+      "threshold": [],
+      "graph": []
+    },
+    {
+      "arm": "crash",
+      "suffix": "-2-c18d00934b",
+      "port": 18082,
+      "origin": "orders",
+      "mechanism": "orders process killed",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798236986203,
+        "first_trace": "7729e33c8e6401e2276e5987ad357ecd",
+        "end": 1798237056203,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237056203,
+      "test": {
+        "start": 1798237066385,
+        "first_trace": "187df2829394a5d59c6d8d319a3321f6",
+        "end": 1798237133375,
+        "responses": {
+          "502": 28
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "mechanism_result": "undetermined",
+      "count": 0,
+      "threshold": [],
+      "graph": []
+    },
+    {
+      "arm": "surge",
+      "suffix": "-3-c18d00934b",
+      "port": 18083,
+      "origin": null,
+      "mechanism": null,
+      "kind": null,
+      "status": 200,
+      "control": {
+        "start": 1798236986327,
+        "first_trace": "397250595dc19f22405d10554803da1a",
+        "end": 1798237056328,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237056328,
+      "test": {
+        "start": 1798237056328,
+        "first_trace": "0d09da0b7fc9e82e72b32252c13e303a",
+        "end": 1798237121541,
+        "responses": {
+          "200": 260
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0
+    },
+    {
+      "arm": "cascade",
+      "suffix": "-0-b75d515351",
+      "port": 18080,
+      "origin": "payments",
+      "mechanism": "payment rejection",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798237173722,
+        "first_trace": "518ea559159d78488d02a5b3635033a3",
+        "end": 1798237243722,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237243722,
+      "test": {
+        "start": 1798237245106,
+        "first_trace": "6d483427a9107ab1d5da9ae63eb751aa",
+        "end": 1798237310107,
+        "responses": {
+          "502": 65
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "mechanism_result": "undetermined",
+      "count": 0,
+      "threshold": [],
+      "graph": []
+    },
+    {
+      "arm": "latency",
+      "suffix": "-1-b75d515351",
+      "port": 18081,
+      "origin": "orders",
+      "mechanism": "650 ms orders delay",
+      "kind": "latency",
+      "status": 200,
+      "control": {
+        "start": 1798237173725,
+        "first_trace": "2f731b2dc898ae1eee22d853a0e22258",
+        "end": 1798237243725,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237243725,
+      "test": {
+        "start": 1798237250506,
+        "first_trace": "88926a2abfa07bbb214742b64a9fb99d",
+        "end": 1798237315506,
+        "responses": {
+          "200": 65
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "mechanism_result": "undetermined",
+      "count": 0,
+      "threshold": [],
+      "graph": []
+    },
+    {
+      "arm": "crash",
+      "suffix": "-2-b75d515351",
+      "port": 18082,
+      "origin": "orders",
+      "mechanism": "orders process killed",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798237173727,
+        "first_trace": "57b73dbe8f49984351e5cec40843faf0",
+        "end": 1798237243727,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237243727,
+      "test": {
+        "start": 1798237246954,
+        "first_trace": "f51de047db344a89d889cff753179301",
+        "end": 1798237313375,
+        "responses": {
+          "502": 27
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "mechanism_result": "undetermined",
+      "count": 0,
+      "threshold": [],
+      "graph": []
+    },
+    {
+      "arm": "surge",
+      "suffix": "-3-b75d515351",
+      "port": 18083,
+      "origin": null,
+      "mechanism": null,
+      "kind": null,
+      "status": 200,
+      "control": {
+        "start": 1798237173728,
+        "first_trace": "ee0890bc76518b00ca799cb5da0b2fd1",
+        "end": 1798237243729,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798237243729,
+      "test": {
+        "start": 1798237243729,
+        "first_trace": "0540328e01ba2dda225b74021cd3232b",
+        "end": 1798237308729,
+        "responses": {
+          "200": 260
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0
+    }
+  ],
+  "summary": {
+    "faults": 6,
+    "controls": 10,
+    "tp": 0,
+    "fp": 0,
+    "fn": 6,
+    "extra_incidents": 0,
+    "precision": null,
+    "recall": 0.0,
+    "f1": 0.0,
+    "median_detection_ms": null,
+    "top1": {
+      "threshold": 0,
+      "graph": 0
+    },
+    "eligible_top3": 0,
+    "graph_top3": null,
+    "mechanism_undetermined": 6,
+    "published_ai": 0,
+    "citations": 0,
+    "verified": 0
+  },
+  "queries": {
+    "dashboard": {
+      "ms": [
+        270.1,
+        167.3,
+        139.7,
+        132.4,
+        140.7,
+        136.1,
+        115.5,
+        129.5,
+        124.3,
+        228.5,
+        137.8,
+        125.2,
+        271.4,
+        141.6,
+        114.5,
+        122.2,
+        130.7,
+        108.4,
+        123.0,
+        126.1,
+        117.0,
+        111.6,
+        114.5,
+        124.4,
+        113.6,
+        107.9,
+        125.6,
+        116.5,
+        114.6,
+        121.9
+      ],
+      "p95_ms": 270.1
+    },
+    "logs": {
+      "ms": [
+        45.2,
+        49.4,
+        45.1,
+        40.2,
+        63.2,
+        64.7,
+        43.9,
+        58.5,
+        53.9,
+        55.9,
+        47.4,
+        51.3,
+        44.3,
+        46.4,
+        43.5,
+        61.3,
+        70.2,
+        36.4,
+        38.4,
+        39.4,
+        63.2,
+        63.5,
+        49.9,
+        51.5,
+        41.4,
+        41.3,
+        44.5,
+        54.2,
+        62.5,
+        58.8
+      ],
+      "p95_ms": 64.7
+    }
+  },
+  "diagnostic_replay": [
+    {
+      "suffix": "-0-c18d00934b",
+      "points": 162,
+      "threshold": [
+        "gateway",
+        "orders",
+        "payments"
+      ],
+      "graph": [
+        "payments",
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-1-c18d00934b",
+      "points": 114,
+      "threshold": [
+        "gateway",
+        "orders"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-2-c18d00934b",
+      "points": 120,
+      "threshold": [
+        "gateway"
+      ],
+      "graph": [
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-3-c18d00934b",
+      "points": 100,
+      "threshold": [],
+      "graph": []
+    },
+    {
+      "suffix": "-0-b75d515351",
+      "points": 196,
+      "threshold": [
+        "gateway",
+        "orders",
+        "payments"
+      ],
+      "graph": [
+        "payments",
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-1-b75d515351",
+      "points": 136,
+      "threshold": [
+        "gateway",
+        "orders"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-2-b75d515351",
+      "points": 126,
+      "threshold": [
+        "gateway"
+      ],
+      "graph": [
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-3-b75d515351",
+      "points": 130,
+      "threshold": [],
+      "graph": []
+    }
+  ]
+}

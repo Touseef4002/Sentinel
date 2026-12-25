@@ -8,7 +8,7 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Weeks 1 through 8 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
+Weeks 1 through 8 are implemented. Week 9 is paused after the first held-out evaluation. Resume with the findings below. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
@@ -66,19 +66,43 @@ The [deterministic ranking](Architecture.md#week-7-deterministic-root-cause-anal
 - The production build and `node apps/web/smoke.mjs evaluations/local-week7.json` passed with fallback and with real local Qwen2.5 1.5B inference. The browser test uses a temporary project to check report generation, persistence, mobile width, stale version rejection, read-only access and cross-project denial. The final run used the optional Compose Ollama service with the model in its named volume.
 - On the Week 7 development cascade, an early prompt confused rank points with error percentages. Scores and other services were removed from the prompt. The revised worker cited payments' 100% error rate, HTTP 503 span and linked log (M1, T1, L1). This is a development check. Citation validation cannot establish causation. An initial Windows cold start exceeded 30 seconds. A single cold model request from the final Compose worker took 7.6 seconds excluding queue and evidence retrieval. The end-to-end target still needs benchmarking.
 
+### Week 9 checkpoint, 26 December 2026
+
+See the [frozen evaluation protocol](Architecture.md#week-9-evaluation-protocol). No production detector, correlation, ranking or model changes were made. Windows i7-12700H, 20 logical processors, about 15.6 GiB host RAM and 7.57 GiB Docker RAM. The demo uses unsampled traces and periodic cumulative RED metrics.
+
+- [Two parallel waves](evaluations/week9.json) missed all six faults. No false positives across ten controls. Recall and F1 were zero. Precision, median detection time and AI validity were unavailable because there were no predictions. Each fault had zero live candidates. Top one was 0/6 for both methods, top three had no eligible cases, and all six mechanisms were undetermined. Each wave ran four three-service chains. The surge arm completed 260 healthy requests. Crash arms completed 28 and 27 requests due to blocking calls.
+- HTTP 429 export errors and hundreds of outstanding JetStream messages were observed. After drainage, the read-only replay found matching signals on all six fault chains. With known chain grouping, graph localization succeeded on 4/6 and severity alone on 0/6. Both crashes left only gateway in the candidate set. Replay is diagnostic and does not replace the online results. The host and container clocks differed by seconds. The event field seen records first observation of the incident, shared by later events.
+- [Separate single-chain check](evaluations/week9-serial.json) after drainage detected a payment cascade in 28.064 s by host polling. Payments ranked first of three, ahead of orders and gateway. Severity alone ranked gateway first. Mechanism undetermined. The queued report took 28.903 s cold and 6.249 s on a separate warm repeat. All three references matched the metric, HTTP 503 span and log on each call. The repeat is excluded from the primary counts.
+- Authenticated 15-minute pages before bulk ingestion, 30 serial samples per page after one warmup, nearest-rank p95 including local HTTP and server rendering. Dashboard 270.1 ms, log search for checkout failed 64.7 ms. [OTLP/HTTP JSON logs](evaluations/week9-ingestion.json) used 500 records per batch and up to four concurrent requests. Accepted 150,000 in 30 s and 50,000 in 5 s. All records were observed by 30.547 s and 5.646 s respectively. Freshness p95 was 239 ms for 20 single-log probes at one per second. This workload does not establish mixed-signal capacity.
+- Passed 26 web tests, three offline scoring tests, Go unit tests, live gRPC queue inspection, demo smoke, broker recovery, incident replay and the Week 7 browser regression with local AI and project isolation. A disposable JetStream test verified redaction in both streams and worker diagnostics after five simulated HTTP 400 inserts. Recovery checked stored payloads, logs and existing report snapshots. A single unique marker traced through every boundary including AI still needs verification.
+
+To reproduce from the repository root, build the demo image and start the demo and ai profiles per README. Run the following with Python 3.10+ on an isolated local stack. Use new ignored capture names each time. The driver creates temporary chains on loopback ports 18080–18083 and removes them afterward. It deliberately kills only its own orders container. The benchmark adds 200,020 synthetic log rows to demo. Wait for the queue to drain before a single-chain check.
+
+```sh
+python demo/evaluate.py evaluations/local-a.json
+python demo/evaluate.py evaluations/local-b.json
+python demo/score.py evaluations/local-score.json evaluations/local-a.json evaluations/local-b.json
+python demo/evaluate.py evaluations/local-single.json --only cascade
+python demo/score.py evaluations/local-single-score.json evaluations/local-single.json
+python demo/benchmark.py
+python demo/test_score.py
+```
+
+For the dead-letter test use a disposable, empty NATS JetStream server with no external network. Run the Go build stage with the same network namespace and ISOLATED_NATS=1. The test uses localhost and rejects a nonempty server.
+
 ## Constraints and evaluation context
 
 - The planning assumption is 8-10 weeks for one developer. Implement P0 first. P1 follows a stable MVP and P2 is optional for submission.
-- Mandatory software and service cost is zero. Initial downloads may use internet. Normal operation should work locally on Linux or WSL2. Workload capacity and model performance remain unmeasured.
+- Mandatory software and service cost is zero. Initial downloads may use internet. Normal operation should work locally on Linux or WSL2. Only the scoped Week 9 workloads above have been measured.
 - The MVP demonstration requires at least three instrumented services and three reproducible fault scenarios, including a cascade. Keep independently recorded ground truth and healthy controls.
 - Reuse the early cascade and control for development. Reserve separate runs for final evaluation.
 - Score missed detections and absent target candidates as localization misses. Report top-3 only when more than three candidates compete. Assess failure mechanism separately. Publish actual results even when targets are missed.
 
 ## Next work
 
-1. Week 9 completes the fault suite and runs independent held-out faults and matched controls. Freeze the detection and ranking rules before evaluation.
-2. Measure detection, localization, evidence support and investigation latency separately. Preserve missed incidents in the denominator and separate cold and warm model runs.
-3. Run the PRD security, recovery and performance checks and document hardware and limitations.
+1. Resume Week 9 by investigating backlog, metric export rejection, clock skew and the five-second detection grace period. Measure delivery lag before choosing a fix. Preserve the original results and use new labels for any retest.
+2. Review the security checklist, including end-to-end marker coverage and key revocation. Complete independent human grounding review and document remaining limitations.
+3. Reconcile the PRD checklist with evidence before Week 10. The user requested a graceful stop at this checkpoint.
 
 ## Keeping this handoff current
 

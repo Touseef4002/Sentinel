@@ -1,0 +1,57 @@
+{
+  "freshness_ms": [
+    271,
+    214,
+    214,
+    239,
+    215,
+    194,
+    210,
+    210,
+    219,
+    223,
+    221,
+    212,
+    208,
+    203,
+    200,
+    230,
+    213,
+    191,
+    196,
+    216
+  ],
+  "freshness_p95_ms": 239,
+  "sustained": {
+    "target_rps": 5000,
+    "seconds": 30,
+    "batch": 500,
+    "concurrency_limit": 4,
+    "sent": 150000,
+    "accepted": 150000,
+    "stored": 150000,
+    "status_counts": {
+      "200": 300
+    },
+    "ack_seconds": 30,
+    "ack_rps": 5000,
+    "observed_seconds": 30.547,
+    "stored_rps": 4911
+  },
+  "burst": {
+    "target_rps": 10000,
+    "seconds": 5,
+    "batch": 500,
+    "concurrency_limit": 4,
+    "sent": 50000,
+    "accepted": 50000,
+    "stored": 50000,
+    "status_counts": {
+      "200": 100
+    },
+    "ack_seconds": 5,
+    "ack_rps": 10000,
+    "observed_seconds": 5.646,
+    "stored_rps": 8856
+  }
+}

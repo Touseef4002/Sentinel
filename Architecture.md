@@ -116,6 +116,16 @@ One Compose `reports` worker uses the existing Node.js image and ranking code so
 - Validate the explanation, unique citations, numeric claims against cited observations and the follow-up choice before saving. Require a citation for the leading candidate. The UI renders plain text and builds links from the server snapshot. The follow-up is selected from fixed investigation steps. A valid reference does not prove a claim. The UI labels generated explanations as hypotheses and the failure mechanism as unconfirmed.
 - Tied leading scores, disabled or unavailable inference, timeouts, invalid responses and insufficient evidence produce deterministic reports with explicit reasons. The ranking is always independent of the model. No external inference, automatic remediation or case feedback is implemented.
 
+## Week 9 evaluation protocol
+
+Freeze detection, correlation, ranking and reporting at `51fc448`. Run two fresh waves. Each has four isolated checkout chains with distinct service names, 70 seconds of healthy traffic at one checkout per second and 65 seconds of treatment. Inject payment rejection, a 650 ms orders delay or an orders process kill. The fourth chain receives a healthy fourfold surge. The host records labels, timing and HTTP results independently. Abort a wave on setup or response mismatch. Exclude development data and incomplete waves.
+
+Score one binary degradation prediction per control or treatment window. A control incident is a false positive. Match the first incident with the expected confirming signal (errors, latency or errors respectively) on any service in the same chain after injection through the end of treatment. A wrong-kind incident alone counts as a false positive and a missed fault. Report extra incidents separately. Time to detection runs from injection command to first observed correlated incident, including polling delay. Also record confirming window ends. Report median over matches only.
+
+Compare severity-only ranking (maximum linked anomaly score per service, then lexical service name) with the production graph ranker. Count absent candidates and missed incidents as misses. Top three requires more than three candidates. The target is the service where the fault was injected. Assess mechanism separately against the label. An unconfirmed symptom without a mechanism is undetermined. Check published model citations against independently retrieved observations. Human review remains separate.
+
+The first two waves missed all six faults during observed export rejection and queue buildup. The diagnostic replay applies the frozen 10-second evaluation logic to already stored points and groups matching signals by the known chain. This bypasses online delivery and incident correlation. Keep replay and the subsequent single-chain check separate from the primary score. The [checkpoint](Handoff.md#week-9-checkpoint-26-december-2026) records the measured limits. No tuning was applied.
+
 ## System architecture
 
 ```mermaid
