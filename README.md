@@ -18,7 +18,7 @@ docker compose up -d --wait
 docker compose ps
 ```
 
-Check readiness for both databases, JetStream and ingress, and that the storage and detector workers are running. The detector shares the web image. The containers communicate on the project network. To open a database shell from the host, use `docker compose exec postgres psql -U sentinel -d sentinel` or `docker compose exec clickhouse clickhouse-client --user sentinel --ask-password --database sentinel`.
+Check readiness for both databases, JetStream and ingress, and that the storage, detector and reports workers are running. The detector and reports workers share the web image. The containers communicate on the project network. To open a database shell from the host, use `docker compose exec postgres psql -U sentinel -d sentinel` or `docker compose exec clickhouse clickhouse-client --user sentinel --ask-password --database sentinel`.
 
 Use `docker compose logs --tail=50 SERVICE` to inspect startup errors, substituting the service name. Use `docker compose down` to stop the stack and keep its named volumes.
 
@@ -36,7 +36,7 @@ The test calls `GET http://127.0.0.1:8080/checkout` and checks that its trace co
 
 Run `python demo/recovery.py` on the local stack to test invalid credentials, forged project attributes, redaction, broker outage, restart and replay. It briefly stops storage and NATS, then restores them.
 
-Finish with `docker compose --profile demo down` to stop the stack and retain database volumes. On Docker Desktop, close it with `docker desktop stop`.
+Finish with `docker compose --profile demo --profile ai down` to stop the stack and retain database volumes. On Docker Desktop, close it with `docker desktop stop`.
 
 ## Investigate a checkout
 
@@ -66,7 +66,7 @@ Open **Anomalies**, select the demo project and refresh. Compare the observed er
 
 ## Investigate and manage incidents
 
-Rebuild `web` and start both `web` and `detector` when upgrading. The database initializer preserves existing memberships as read-only. A local operator can grant lifecycle actions to a registered account with `python scripts/grant_project.py your-email@example.org demo --manage-incidents`. Refresh after the grant.
+Rebuild `web` and start `web`, `detector` and `reports` when upgrading. The database initializer preserves existing memberships as read-only. A local operator can grant lifecycle actions and report generation to a registered account with `python scripts/grant_project.py your-email@example.org demo --manage-incidents`. Refresh after the grant.
 
 Open **Incidents** for active and recently resolved investigations, or **Alerts** for critical notifications. Select an incident to review affected services and its timeline. Follow a dependency link to the observed trace, or open the service logs. **Acknowledge** starts an investigation. **Identify** and **Monitor** advance it. You can also resolve an active incident directly, close a resolved one, or reopen it. Refresh to see new alerts.
 
@@ -79,6 +79,21 @@ Open a performance incident from **Alerts** or **Incidents**. Expand a service u
 In the sustained checkout demo, look for payments ahead of orders and gateway. All three can show the same error rate. A trace through payments shows both affected callers upstream. The score helps prioritize investigation. It does not prove the failure mechanism.
 
 Run `node --test apps/web/ranking.test.mjs` to compare the committed week 3 fault and control offline. The short fault exercises ranking in isolation. Use the sustained capture and browser test above for the full detection and investigation path. See [ranking rules and evidence limits](Architecture.md#week-7-deterministic-root-cause-analysis).
+
+## Generate an investigation report
+
+On an incident, select **Generate report**. The report is queued and saved for project members. With the default stack, the worker returns a deterministic summary and explains why AI was unavailable. To explicitly skip inference, set `SENTINEL_AI=off` in `.env` and run `docker compose up -d reports`. Remove that setting and repeat the command to re-enable inference.
+
+For local AI, start the optional service and download [Qwen2.5 1.5B](https://ollama.com/library/qwen2.5:1.5b) once into the Ollama volume.
+
+```sh
+docker compose --profile ai up -d ollama
+docker compose exec ollama ollama pull qwen2.5:1.5b
+```
+
+Choose **Regenerate report** to use the latest evidence. Check the cited service, metric, span or log before acting on a hypothesis. Suggestions are read-only. Requests time out after 45 seconds of inference and fall back automatically. See [report safeguards](Architecture.md#week-8-investigation-reports).
+
+Run `node --test apps/web/report.test.mjs` offline. For the sustained browser test above, set `EXPECT_REPORT=local` with the model loaded or `EXPECT_REPORT=fallback` with Ollama stopped to assert a specific result. Shut down all profiles with `docker compose --profile demo --profile ai down` to keep data and weights.
 
 ## Send telemetry
 

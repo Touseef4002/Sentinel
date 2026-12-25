@@ -1,7 +1,11 @@
 import { db } from '../db.mjs';
 import { viewer } from './session';
 import { load } from './telemetry';
-import { incidentDetail, incidentList } from './incidentQueries';
+import {
+  incidentDetail,
+  incidentList,
+  latestReport,
+} from './incidentQueries.mjs';
 
 export async function workspace({ req, res, params, query }) {
   res.setHeader('Cache-Control', 'private, no-store');
@@ -73,6 +77,7 @@ export async function workspace({ req, res, params, query }) {
     if (incidentId) {
       data = await incidentDetail(project, incidentId);
       if (!data) return { notFound: true };
+      data.report = await latestReport(project, incidentId);
       data.canManage = memberships.find(
         (m) => m.project === project,
       ).manage_incidents;

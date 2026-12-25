@@ -130,6 +130,7 @@ try {
         maxRedirects: 0,
       });
     assert.equal((await post(page, 'demo', 'Resolve', '0')).status(), 404);
+    assert.equal((await post(page, 'demo', 'Analyze', '0')).status(), 404);
     await page.locator('.timeline a').first().click();
     await page.getByRole('heading', { name: 'Span waterfall' }).waitFor();
     execFileSync('docker', [
@@ -160,7 +161,52 @@ try {
     await page.getByText(/No affected caller path/).waitFor();
     assert.equal(await page.locator('.rank-links a').count(), 0);
     assert.equal((await post(page, scratch, 'Close', '1')).status(), 409);
+    assert.equal((await post(page, scratch, 'Analyze', '0')).status(), 409);
+    assert.equal((await post(other, scratch, 'Analyze', '1')).status(), 404);
     await page.setViewportSize({ width: 390, height: 844 });
+    const reportURL =
+      base +
+      '/api/report?' +
+      new URLSearchParams({
+        project: scratch,
+        id: new URL(page.url()).pathname.split('/').pop(),
+      });
+    await page
+      .getByRole('button', { name: 'Generate report', exact: true })
+      .click();
+    const report = page.locator('.report');
+    await report.getByText('Suggested check').waitFor({ timeout: 75000 });
+    const saved = await (await page.request.get(reportURL)).json();
+    assert.ok(['fallback', 'local'].includes(saved.source));
+    if (process.env.EXPECT_REPORT)
+      assert.equal(saved.source, process.env.EXPECT_REPORT);
+    assert.deepEqual(saved.citations, ['M1']);
+    assert.equal(saved.evidence[0].service, 'search');
+    assert.equal((await other.request.get(reportURL)).status(), 404);
+    assert.equal(
+      (
+        await other.request.get(reportURL.replace(scratch, 'separate'))
+      ).status(),
+      404,
+    );
+    execFileSync(process.env.PYTHON || 'python', [
+      'scripts/grant_project.py',
+      outsider,
+      scratch,
+    ]);
+    await other.goto(page.url());
+    await other.locator('.report').getByText('Suggested check').waitFor();
+    assert.equal(await other.locator('.report button').count(), 0);
+    assert.equal((await post(other, scratch, 'Analyze', '1')).status(), 404);
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    console.log(
+      'Verified report generation, saved evidence and permissions using',
+      saved.source,
+    );
     for (const [action, status] of [
       ['Acknowledge', 'Investigating'],
       ['Identify', 'Identified'],

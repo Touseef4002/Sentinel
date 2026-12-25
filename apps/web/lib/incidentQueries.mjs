@@ -1,6 +1,12 @@
 import { db } from '../db.mjs';
 import { investigate } from './evidence.mjs';
 
+export async function latestReport(project, id) {
+  const [row] = await db`SELECT report FROM ai_reports
+    WHERE project=${project} AND incident_id=${id} ORDER BY id DESC LIMIT 1`;
+  return row ? (row.report ?? { source: 'pending' }) : null;
+}
+
 export async function incidentDetail(project, id) {
   const [incident] =
     await db`SELECT * FROM incidents WHERE project=${project} AND id=${id}`;

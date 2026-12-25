@@ -212,6 +212,16 @@ small,
 .panel p {
   margin: 6px 0 16px;
 }
+.report {
+  overflow-wrap: anywhere;
+}
+.report .split {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.report li {
+  margin-bottom: 6px;
+}
 .bars {
   height: 120px;
   display: flex;

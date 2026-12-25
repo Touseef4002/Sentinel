@@ -42,6 +42,25 @@ services:
       clickhouse: {condition: service_healthy}
       storage: {condition: service_started}
 
+  reports:
+    image: sentinel-web:local
+    pull_policy: never
+    command: ["sh", "-c", "node init.mjs && exec node report-worker.mjs"]
+    restart: on-failure
+    environment:
+      SENTINEL_AI: ${SENTINEL_AI:-on}
+    secrets: [postgres_password, web_reader_password]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  ollama:
+    image: ollama/ollama:0.13.5
+    profiles: [ai]
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama-data:/root/.ollama
+
   gateway:
     <<: *demo
     environment:
@@ -143,6 +162,7 @@ services:
       retries: 20
 
 volumes:
+  ollama-data:
   postgres-data:
   clickhouse-data:
   nats-data:

@@ -1,5 +1,6 @@
 import { transitions } from './lib/incidents.mjs';
 import Ranking from './Ranking';
+import Report from './Report';
 
 const utc = (ms) =>
   new Date(Number(ms)).toISOString().slice(0, 19).replace('T', ' ');
@@ -127,6 +128,7 @@ export function Investigation({ data, f, url, Grid }) {
         <p>Showing up to 100 recent signals and 100 timeline entries.</p>
       )}
       <Ranking {...{ data, f, url, utc }} />
+      <Report key={i.id} project={f.project} {...{ data, url, utc }} />
       <section className="panel">
         <h2>Affected services</h2>
         <Grid

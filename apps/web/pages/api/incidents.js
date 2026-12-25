@@ -26,8 +26,14 @@ export default async function update(req, res) {
       WHERE i.project=${project} AND i.id=${id} AND m.user_id=${user.id} AND m.manage_incidents FOR UPDATE OF i FOR SHARE OF m`;
     if (!incident) return 404;
     const options = transitions[incident.status];
-    if (String(incident.version) !== version || !Object.hasOwn(options, action))
-      return 409;
+    if (String(incident.version) !== version) return 409;
+    if (action === 'Analyze') {
+      await sql`INSERT INTO ai_reports(project,incident_id)
+        SELECT ${project}::text,${id}::bigint WHERE NOT EXISTS (
+          SELECT 1 FROM ai_reports WHERE project=${project} AND incident_id=${id} AND report IS NULL)`;
+      return 202;
+    }
+    if (!Object.hasOwn(options, action)) return 409;
     const status = options[action],
       now = Date.now();
     await sql`UPDATE incidents SET status=${status},version=version+1,updated_ms=${now}
@@ -36,7 +42,7 @@ export default async function update(req, res) {
       VALUES (${project},${id},${incident.version + 1},${now},${action},${user.id},${sql.json({ status })})`;
     return 303;
   });
-  if (result === 404) return res.status(404).end();
+  if (result === 202 || result === 404) return res.status(result).end();
   if (result === 409)
     return res
       .status(409)

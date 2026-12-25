@@ -105,6 +105,17 @@ Start with services that have linked anomalies. Walk each qualifying span's pare
 
 Missing features contribute zero. Order by total, then service name for stability. Display up to 20 candidates, identify ties and warn about sampling, missing paths and unavailable evidence. When ClickHouse is unavailable or raw data has expired, the operator can still review stored metrics and update the incident. A score measures relative evidence, not probability. The mechanism remains undetermined. Deployment events have no ingestion source yet.
 
+## Week 8 investigation reports
+
+Incident managers can queue a report using the same origin, membership and version checks as lifecycle updates. This action leaves the incident version, timeline and alerts untouched. Project members can read the latest result. A composite foreign key and a partial unique index allow at most one pending job per incident. A null report marks pending work. Regeneration appends a row and preserves prior snapshots.
+
+One Compose `reports` worker uses the existing Node.js image and ranking code so inference cannot stall detection. It locks one pending job with `FOR UPDATE SKIP LOCKED`, reads current evidence and saves the result in the same transaction. A crash releases the job for another attempt. The worker holds only the report row during inference. The UI polls while pending and flags a different last signal time. Snapshot links expire with raw retention. Automatic report pruning is pending.
+
+- The server selects the first ranked service and up to one metric, span and linked log. Local snapshots map short IDs to the service and observations. Only fixed labels, short IDs and measurements reach Ollama. We omit rank scores because a development run misread them as error rates. Raw names, identifiers, free text, attributes, user input and credentials stay out of prompts.
+- The optional `ai` profile runs Ollama without published ports. Cloud features are disabled. The worker sends a fixed model and [JSON schema](https://docs.ollama.com/capabilities/structured-outputs) to the internal chat endpoint with redirects disabled, no tools, a 2,048-token context, 256 output tokens and a 45-second timeout. Concurrency is one call per worker.
+- Validate the explanation, unique citations, numeric claims against cited observations and the follow-up choice before saving. Require a citation for the leading candidate. The UI renders plain text and builds links from the server snapshot. The follow-up is selected from fixed investigation steps. A valid reference does not prove a claim. The UI labels generated explanations as hypotheses and the failure mechanism as unconfirmed.
+- Tied leading scores, disabled or unavailable inference, timeouts, invalid responses and insufficient evidence produce deterministic reports with explicit reasons. The ranking is always independent of the model. No external inference, automatic remediation or case feedback is implemented.
+
 ## System architecture
 
 ```mermaid
@@ -122,8 +133,10 @@ flowchart TD
     I --> J[Server-side candidate ranking]
     H --> J
     J --> N
-    J --> K[Python AI investigation service]
-    K --> L[Ollama local model]
+    N -->|Queue report| I
+    I --> K[Node.js report worker]
+    J --> K
+    K --> L[Optional local Ollama]
     L --> K
     K --> I
     H --> M[Go management API]
@@ -144,15 +157,15 @@ Logical components need not be separately deployed. For MVP, consolidate Go inge
 | Persistent messaging | NATS JetStream |
 | Analytical storage | ClickHouse, self-hosted |
 | Transactional storage | PostgreSQL |
-| Analytics / RCA | Python, NumPy, scikit-learn, NetworkX |
-| AI service | FastAPI, Ollama, local quantized model |
+| Analytics / RCA | Shared Node.js detection and ranking modules |
+| AI service | Node.js report worker, optional private Ollama service |
 | Internal RPC | gRPC/Protobuf where justified; HTTP acceptable for MVP |
 | Live UI | SSE |
 | Deployment | Docker Engine, Docker Compose, Linux or WSL2 |
 | Testing | Go test, Pytest, Testcontainers, Playwright, k6, Toxiproxy |
 | Optional | Prometheus, Grafana OSS, pgvector, Kubernetes (kind), eBPF/OBI, MCP |
 
-**Mandatory cost: ₹0.** No paid API keys, hosted database, cloud server, subscription, credit card or purchased domain required. Use Docker Engine/Compose on Linux or WSL2 rather than depending on commercial desktop tooling. Default AI provider is local Ollama; a small quantized Qwen2.5 3B or Llama 3.2 3B model is a starting option, subject to hardware and model-license review. A 7B model is optional. Model weights have their own licenses; do not assume all are OSI-open-source. Do not require external AI providers. Use local Git and local CI/test commands; public GitHub hosting and free CI allowances are optional. Initial downloads require internet; normal operation should be offline-capable after dependencies and weights are available.
+**Mandatory cost: ₹0.** No paid API keys, hosted database, cloud server, subscription, credit card or purchased domain required. Use Docker Engine/Compose on Linux or WSL2 rather than depending on commercial desktop tooling. Default AI provider is local Ollama; the worker uses Qwen2.5 1.5B to limit CPU and memory demand. Model weights have their own licenses; do not assume all are OSI-open-source. Do not require external AI providers. Use local Git and local CI/test commands; public GitHub hosting and free CI allowances are optional. Initial downloads require internet; normal operation should be offline-capable after dependencies and weights are available.
 
 Existing hardware, electricity and internet are not included in the ₹0 software/service budget. Suggested development machine: 16 GB RAM, 4–8 CPU cores and 30–60 GB free storage; 8 GB may work with reduced retention, fewer services and on-demand AI. GPU is optional. These are planning estimates, not verified requirements.
 
@@ -173,7 +186,7 @@ Existing hardware, electricity and internet are not included in the ₹0 softwar
 | incidents | project, id, category, services, severity, status, version, start_ms, last_ms, updated_ms, alert_ms |
 | incident_events | project, incident_id, version, at_ms, action, actor_id, details, alert |
 | root_cause_candidates (planned snapshots) | incident_id, service_id, score, features |
-| ai_reports | incident_id, report_json, model, prompt_version, created_at |
+| ai_reports | id, project, incident_id, requested_at, report (JSONB with model, prompt version and evidence snapshot) |
 | incident_evidence | incident_id, signal_type, reference_id |
 | alert_rules (planned) | project_id, condition |
 | audit_logs | project_id, user_id, action, timestamp |
@@ -193,7 +206,7 @@ Include project identity, event time, ingestion time and stable signal identifie
 
 ## API contract
 
-Management API base: `/api/v1`. Authenticate and authorize each project-scoped request; use bounded pagination, validated filters and consistent errors. Project-scoped routes below are relative to `/api/v1/projects/{projectId}` unless otherwise noted.
+The planned management API uses `/api/v1/projects/{projectId}` as its project base. The implemented Next.js routes starting with `/api/` below use absolute paths. Authenticate and authorize each project-scoped request and use bounded pagination, validated filters and consistent errors.
 
 | Method | Route | Purpose |
 |---|---|---|
@@ -211,43 +224,14 @@ Management API base: `/api/v1`. Authenticate and authorize each project-scoped r
 | GET | `/anomalies` | Anomaly list |
 | GET | `/incidents` | Incident list |
 | GET/PATCH | `/incidents/{id}` | Detail/update status |
-| POST | `/incidents/{id}/analyze` | Queue analysis (202 Accepted) |
+| POST | `/api/incidents` | Analyze action with project, id and version queues a report (202 Accepted) |
 | GET | `/incidents/{id}/evidence` | Evidence |
-| GET | `/incidents/{id}/report` | Report and analysis status |
+| GET | `/api/report?project=…&id=…` | Latest report or pending status for project members |
 | POST | `/incidents/{id}/feedback` | RCA feedback (P1) |
 | POST | `/incidents/{id}/postmortem` | Generate postmortem (P1) |
 | GET | `/events/stream` | SSE updates (P1) |
 
 OTLP/HTTP endpoints: `POST /v1/logs`, `/v1/metrics`, `/v1/traces`; standard OTLP/gRPC on 4317. HTTP on 4318. These are separate from management API routes.
-
-## AI investigation and safeguards
-
-Use read-only, project-scoped evidence retrieval. MVP can construct a deterministic evidence bundle without agentic tool calls. Optional tools: `get_incident_context`, `query_logs`, `query_metrics`, `get_trace`, `get_service_dependencies`, `get_recent_deployments`, `compare_baseline`, `find_similar_incidents`.
-
-Illustrative structured output (not actual telemetry):
-
-```json
-{
-  "incident_id": "INC-0042",
-  "summary": "Payment processing degradation",
-  "root_cause": {
-    "service": "payment-service",
-    "category": "resource_exhaustion",
-    "description": "Probable database connection pool exhaustion",
-    "confidence_level": "high"
-  },
-  "affected_services": ["payment-service", "order-service", "api-gateway"],
-  "evidence": [
-    {"type": "log", "reference_id": "log-82912", "description": "Connection acquisition timeout"},
-    {"type": "metric", "reference_id": "metric-123", "description": "Connection pool saturation"}
-  ],
-  "alternative_hypotheses": [],
-  "recommended_actions": ["Investigate long-running queries", "Check for connection leaks"],
-  "uncertainties": ["The exact cause of connection exhaustion is unknown"]
-}
-```
-
-Validate schema and evidence IDs against the retrieved, authorized evidence set; reference validity does not guarantee that a claim is supported, so evaluate semantic grounding separately. Mark unsupported claims as hypotheses or reject the report. Treat telemetry as untrusted data, never instructions. No unrestricted SQL, shell, network or write tools. Redact credentials and sensitive content. Bound prompt size, execution time and concurrent inference. Persist model and prompt version. If AI is disabled, unavailable or invalid, show deterministic candidate rankings, evidence and investigation status. No external processing by default; no paid fallback.
 
 ## Open design decisions
 

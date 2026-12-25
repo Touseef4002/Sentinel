@@ -423,7 +423,7 @@ Release 1: observability (weeks 1–4). Release 2: intelligence (weeks 5–8). R
 - [x] Fresh zero-volume windows after a busy baseline mark the service degraded and open one traffic-drop incident after sustained deviation. Missing observations yield unknown health and no inferred traffic-drop incident. A healthy surge keeps health healthy and opens no degradation incident.
 - [x] Related anomalies form one incident; healthy control runs are evaluated.
 - [x] RCA ranks probable causes with inspectable supporting evidence.
-- [ ] Local AI produces schema-valid reports with verified evidence references or explicit uncertainty.
+- [x] Local AI produces schema-valid reports with verified evidence references or explicit uncertainty.
 - [x] Core monitoring and deterministic RCA work when Ollama is stopped.
 - [x] Users acknowledge and resolve incidents and view in-app alerts.
 - [ ] Unauthorized ingestion and cross-project access are rejected.

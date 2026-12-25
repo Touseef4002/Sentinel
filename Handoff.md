@@ -8,7 +8,7 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Weeks 1 through 7 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
+Weeks 1 through 8 are implemented. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
@@ -58,6 +58,14 @@ The [deterministic ranking](Architecture.md#week-7-deterministic-root-cause-anal
 - The isolated repeat of `python demo/capture.py evaluations/local-week7.json --sustained` captured 65 healthy and 65 failed checkouts. Zero control anomalies. Three error anomalies formed one incident, with confirming windows ending 37.674 seconds after injection. The sampled ranking was payments 100, orders 87.5, gateway 75. The first-ranked service matched the injected origin in this one development run. Top-3 is inapplicable with three candidates. No held-out accuracy is claimed.
 - The production build and `node apps/web/smoke.mjs evaluations/local-week7.json` passed with Ollama stopped. The incident view showed HTTP 503 on payments and HTTP 502 on the callers. Browser checks covered mobile width, the highlighted payment span and log, authorization and the existing incident lifecycle. With ClickHouse stopped, the same investigation returned three tied scores of 60 from PostgreSQL with an explicit availability warning and no raw evidence links in the ranking.
 
+### Week 8 verification
+
+[Investigation reports](Architecture.md#week-8-investigation-reports) use the shared web image. Rebuild `web` and start `web`, `detector` and `reports` together. The optional [local model setup](README.md#generate-an-investigation-report) uses a separate `ai` profile. Existing incident managers can queue and regenerate reports. Members can read the latest saved report.
+
+- `node --test apps/web/*.test.mjs` passed 26 tests. Cases include untrusted service and log text, missing evidence, tied rankings, disabled inference, unreachable and timed-out requests, malformed output, invented measurements and invalid references.
+- The production build and `node apps/web/smoke.mjs evaluations/local-week7.json` passed with fallback and with real local Qwen2.5 1.5B inference. The browser test uses a temporary project to check report generation, persistence, mobile width, stale version rejection, read-only access and cross-project denial. The final run used the optional Compose Ollama service with the model in its named volume.
+- On the Week 7 development cascade, an early prompt confused rank points with error percentages. Scores and other services were removed from the prompt. The revised worker cited payments' 100% error rate, HTTP 503 span and linked log (M1, T1, L1). This is a development check. Citation validation cannot establish causation. An initial Windows cold start exceeded 30 seconds. A single cold model request from the final Compose worker took 7.6 seconds excluding queue and evidence retrieval. The end-to-end target still needs benchmarking.
+
 ## Constraints and evaluation context
 
 - The planning assumption is 8-10 weeks for one developer. Implement P0 first. P1 follows a stable MVP and P2 is optional for submission.
@@ -68,9 +76,9 @@ The [deterministic ranking](Architecture.md#week-7-deterministic-root-cause-anal
 
 ## Next work
 
-1. Week 8 adds asynchronous local incident reports. Start with the authorized ranking output and bounded evidence identifiers. Snapshot evidence used for each report and keep service localization separate from any mechanism hypothesis.
-2. Validate the schema and every reference against the incident's evidence. Treat telemetry as untrusted input. Allow only suggested, non-executing remediation steps.
-3. Exercise disabled, unavailable and timed-out Ollama, malformed output and unsupported references. Keep the deterministic view available in every case and reserve independent evaluation runs for week 9.
+1. Week 9 completes the fault suite and runs independent held-out faults and matched controls. Freeze the detection and ranking rules before evaluation.
+2. Measure detection, localization, evidence support and investigation latency separately. Preserve missed incidents in the denominator and separate cold and warm model runs.
+3. Run the PRD security, recovery and performance checks and document hardware and limitations.
 
 ## Keeping this handoff current
 
@@ -82,4 +90,4 @@ After each task that changes the repository, verify the work, commit the task's 
 
 ## Docker shutdown
 
-At the end of every Sentinel task that uses Docker Desktop, run `docker compose --profile demo down` from the repository root to preserve the project volumes, then run `docker desktop stop`. Verify Docker Desktop has stopped before reporting completion.
+At the end of every Sentinel task that uses Docker Desktop, run `docker compose --profile demo --profile ai down` from the repository root to preserve the project volumes, then run `docker desktop stop`. Verify Docker Desktop has stopped before reporting completion.

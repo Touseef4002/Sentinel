@@ -33,6 +33,13 @@ await db.begin(async (sql) => {
     details jsonb NOT NULL, alert boolean NOT NULL DEFAULT false,
     PRIMARY KEY(project,incident_id,version),
     FOREIGN KEY(project,incident_id) REFERENCES incidents(project,id))`;
+  await sql`CREATE TABLE IF NOT EXISTS ai_reports (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    project text NOT NULL, incident_id bigint NOT NULL,
+    requested_at timestamptz NOT NULL DEFAULT now(), report jsonb,
+    FOREIGN KEY(project,incident_id) REFERENCES incidents(project,id) ON DELETE CASCADE)`;
+  await sql`CREATE INDEX IF NOT EXISTS latest_report ON ai_reports(project,incident_id,id DESC)`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS pending_report ON ai_reports(project,incident_id) WHERE report IS NULL`;
   await sql`CREATE INDEX IF NOT EXISTS pending_anomalies ON anomalies(project,end_ms)
     WHERE incident_id IS NULL AND kind <> 'surge'`;
 });
