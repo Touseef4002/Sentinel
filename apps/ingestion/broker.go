@@ -85,17 +85,36 @@ func worker(js nats.JetStreamContext) error {
 		return e
 	}
 	for {
-		msgs, e := sub.Fetch(1, nats.MaxWait(time.Second))
+		msgs, e := sub.Fetch(16, nats.MaxWait(150*time.Millisecond))
 		if errors.Is(e, nats.ErrTimeout) {
 			continue
 		}
 		if e != nil {
 			return e
 		}
-		m := msgs[0]
-		code, e := clickhouse("INSERT INTO telemetry_raw FORMAT JSONEachRow", bytes.NewReader(m.Data))
+		if err := store(js, msgs); err != nil {
+			return err
+		}
+	}
+}
+
+func store(js nats.JetStreamContext, msgs []*nats.Msg) error {
+	// Each published message already ends with a newline.
+	var body bytes.Buffer
+	for _, m := range msgs {
+		body.Write(m.Data)
+	}
+	code, e := clickhouse("INSERT INTO telemetry_raw FORMAT JSONEachRow", &body)
+	for _, m := range msgs {
+		if code == http.StatusBadRequest && len(msgs) > 1 {
+			// Only the individually rejected message may enter the dead-letter stream.
+			if err := store(js, []*nats.Msg{m}); err != nil {
+				return err
+			}
+			continue
+		}
 		if e == nil {
-			if e = m.AckSync(); e != nil {
+			if err := m.AckSync(); err != nil {
 				log.Print("storage acknowledgement pending replay")
 			}
 			continue
@@ -108,7 +127,9 @@ func worker(js nats.JetStreamContext) error {
 			if _, err = js.Publish("telemetry.dead", m.Data); err == nil {
 				err = m.AckSync()
 			}
-			log.Print("storage batch rejected; inspect DEAD stream")
+			if err == nil {
+				log.Print("storage batch rejected; inspect DEAD stream")
+			}
 		} else {
 			err = m.NakWithDelay(2 * time.Second)
 			log.Print("storage unavailable; batch retained")
@@ -117,4 +138,5 @@ func worker(js nats.JetStreamContext) error {
 			return err
 		}
 	}
+	return nil
 }

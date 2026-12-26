@@ -101,6 +101,19 @@ Point an OTLP SDK at `http://127.0.0.1:4318` for HTTP/protobuf or `127.0.0.1:431
 
 For additional local projects, generate independent random keys of at least 32 bytes and add their lowercase SHA-256 hex digests to the PROJECT_KEYS JSON object in .env, with the project name as the value. Remove a digest to revoke a key. Apply registry or REDACT_KEYS changes with `docker compose up -d --force-recreate ingress`. Keep plaintext keys private. Inspect accepted records through the ClickHouse `sentinel.telemetry` view and filter by project.
 
+## Reproduce the Week 9 checks
+
+Use only an isolated local demo. Rebuild the shared receiver and worker image with `docker compose build ingress`, then start both with `docker compose up -d --wait ingress storage`. The [evaluation instructions](Handoff.md#week-9-checkpoint-26-december-2026) cover the fault waves, replay and scoring. Keep each capture under a fresh `evaluations/local-*.json` name.
+
+```sh
+python demo/delivery.py
+docker build --target build -t sentinel-tests:local apps/ingestion
+python demo/privacy.py
+python demo/test_score.py
+```
+
+The delivery check sends up to 1,680 one-record exports to the demo project. The privacy check uses Docker's default Sentinel project network, the running databases, the reports container and disposable receivers on random loopback ports. It tests key replacement without changing `.env`. A temporary JetStream instance isolates the forced rejection test. Synthetic telemetry follows ordinary retention. The offline scoring tests read committed results.
+
 ## Project documents
 
 - [PRD.md](PRD.md) defines product scope and acceptance criteria.

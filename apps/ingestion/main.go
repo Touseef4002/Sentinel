@@ -34,9 +34,29 @@ type request interface {
 	UnmarshalProto([]byte) error
 }
 type gateway struct {
-	js    nats.JetStreamContext
-	keys  map[string]string
-	slots chan struct{}
+	js      nats.JetStreamContext
+	keys    map[string]string
+	slots   chan struct{}
+	waiting chan struct{}
+}
+
+// Absorb synchronized exporter bursts before reading any HTTP bodies.
+func (g *gateway) acquire(ctx context.Context) bool {
+	select {
+	case g.slots <- struct{}{}:
+		return true
+	case g.waiting <- struct{}{}:
+		defer func() { <-g.waiting }()
+	default:
+		return false
+	}
+	select {
+	case g.slots <- struct{}{}:
+		return true
+	case <-ctx.Done():
+	case <-time.After(500 * time.Millisecond):
+	}
+	return false
 }
 
 func (g *gateway) project(auth string) string {
@@ -65,13 +85,11 @@ func (g *gateway) http(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid ingestion key", 401)
 		return
 	}
-	select {
-	case g.slots <- struct{}{}:
-		defer func() { <-g.slots }()
-	default:
+	if !g.acquire(r.Context()) {
 		http.Error(w, "busy", 429)
 		return
 	}
+	defer func() { <-g.slots }()
 	sig := r.PathValue("signal")
 	var req request
 	switch sig {
@@ -151,12 +169,10 @@ func (g *gateway) authorize(ctx context.Context, req any, info *grpc.UnaryServer
 	if p == "" {
 		return nil, status.Error(codes.Unauthenticated, "invalid key")
 	}
-	select {
-	case g.slots <- struct{}{}:
-		defer func() { <-g.slots }()
-	default:
+	if !g.acquire(ctx) {
 		return nil, status.Error(codes.Unavailable, "busy")
 	}
+	defer func() { <-g.slots }()
 	return next(context.WithValue(ctx, projectContext{}, p), req)
 }
 
@@ -217,7 +233,7 @@ func run() error {
 		}
 		return worker(js)
 	}
-	g := &gateway{js: js, slots: make(chan struct{}, 8)}
+	g := &gateway{js: js, slots: make(chan struct{}, 8), waiting: make(chan struct{}, 32)}
 	if e = json.Unmarshal([]byte(os.Getenv("PROJECT_KEYS")), &g.keys); e != nil || len(g.keys) == 0 {
 		return errors.New("configure hashed PROJECT_KEYS")
 	}

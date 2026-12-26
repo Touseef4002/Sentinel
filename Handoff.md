@@ -8,7 +8,7 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Weeks 1 through 8 are implemented. Week 9 is paused after the first held-out evaluation. Resume with the findings below. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
+Weeks 1 through 8 are implemented. Week 9 has an initial evaluation and a separate retest after ingestion changes. Read both before interpreting the results. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
@@ -66,6 +66,17 @@ The [deterministic ranking](Architecture.md#week-7-deterministic-root-cause-anal
 - The production build and `node apps/web/smoke.mjs evaluations/local-week7.json` passed with fallback and with real local Qwen2.5 1.5B inference. The browser test uses a temporary project to check report generation, persistence, mobile width, stale version rejection, read-only access and cross-project denial. The final run used the optional Compose Ollama service with the model in its named volume.
 - On the Week 7 development cascade, an early prompt confused rank points with error percentages. Scores and other services were removed from the prompt. The revised worker cited payments' 100% error rate, HTTP 503 span and linked log (M1, T1, L1). This is a development check. Citation validation cannot establish causation. An initial Windows cold start exceeded 30 seconds. A single cold model request from the final Compose worker took 7.6 seconds excluding queue and evidence retrieval. The end-to-end target still needs benchmarking.
 
+### Week 9 delivery retest, 26 December 2026
+
+[Delivery changes](Architecture.md#week-9-delivery-changes-and-retest) address two different bottlenecks. The original receiver rejected most synchronized exports immediately, and single-message inserts fell behind smaller staggered requests. The same two probes now show 2.080 s and 2.630 s first-visibility p95 with a two-second sampling interval. All 1,664 accepted records arrived. The synchronized case returned 16 HTTP 429s out of 720 requests. Keep retries enabled. For new deployments rebuild ingress and restart both ingress and storage.
+
+- [Retest](evaluations/week9-retest.json) uses new chains and labels and the original matching rules. Six of six injected faults produced a matching incident. No incidents in ten healthy windows. Window precision, recall and F1 were 1.0. The two orders crashes also caused two additional payments traffic-drop incidents, reported separately under the predefined scoring rule. Median detection was 38.302 s, range 36.146–50.749 s. All times use host injection to first poll observation. During one wave Docker time ran about 5.6–6.1 s ahead of the host. Avoid mixing container window ends with host timestamps for latency.
+- The graph ranked the injected origin first on 4/6 faults (66.7%, below the 80% goal). Severity alone scored 0/6. Each payment cascade had three candidates, each latency case had two, and each crash had only gateway. No case qualified for top three. Mechanism remained undetermined on all six. The stopped orders process emitted no failed server span.
+- All six local reports published. The first took 15.656 s and the remaining five took 5.014–6.656 s including queuing and polling. All 16 references matched the independently retrieved observations. Automated matching cannot establish semantic support. Each report's explanation, cited IDs and facts are in the retest JSON for human review. Dashboard p95 was 181.0 ms and log search p95 was 73.3 ms on the same query protocol as before.
+- The privacy test replaced the digest registry on disposable receivers, rejected the revoked key and accepted its replacement. A unique marker was redacted from the stored log, scoped evidence, outgoing Ollama request, saved report and diagnostics. The isolated rejection test used the same marker, examined both JetStream streams and worker logs, and verified that a neighboring healthy message survived. No permanent project key was added.
+- Regression checks passed after the delivery changes. These included the Go ingestion tests, 26 web tests, four scoring tests, live gRPC inspection with storage paused, broker recovery, incident replay and the browser smoke test with local reports.
+- Keep the original failed waves below. The six-fault retest used the same fault families after diagnosing the initial failures. It cannot establish production accuracy or generalization.
+
 ### Week 9 checkpoint, 26 December 2026
 
 See the [frozen evaluation protocol](Architecture.md#week-9-evaluation-protocol). No production detector, correlation, ranking or model changes were made. Windows i7-12700H, 20 logical processors, about 15.6 GiB host RAM and 7.57 GiB Docker RAM. The demo uses unsampled traces and periodic cumulative RED metrics.
@@ -74,11 +85,12 @@ See the [frozen evaluation protocol](Architecture.md#week-9-evaluation-protocol)
 - HTTP 429 export errors and hundreds of outstanding JetStream messages were observed. After drainage, the read-only replay found matching signals on all six fault chains. With known chain grouping, graph localization succeeded on 4/6 and severity alone on 0/6. Both crashes left only gateway in the candidate set. Replay is diagnostic and does not replace the online results. The host and container clocks differed by seconds. The event field seen records first observation of the incident, shared by later events.
 - [Separate single-chain check](evaluations/week9-serial.json) after drainage detected a payment cascade in 28.064 s by host polling. Payments ranked first of three, ahead of orders and gateway. Severity alone ranked gateway first. Mechanism undetermined. The queued report took 28.903 s cold and 6.249 s on a separate warm repeat. All three references matched the metric, HTTP 503 span and log on each call. The repeat is excluded from the primary counts.
 - Authenticated 15-minute pages before bulk ingestion, 30 serial samples per page after one warmup, nearest-rank p95 including local HTTP and server rendering. Dashboard 270.1 ms, log search for checkout failed 64.7 ms. [OTLP/HTTP JSON logs](evaluations/week9-ingestion.json) used 500 records per batch and up to four concurrent requests. Accepted 150,000 in 30 s and 50,000 in 5 s. All records were observed by 30.547 s and 5.646 s respectively. Freshness p95 was 239 ms for 20 single-log probes at one per second. This workload does not establish mixed-signal capacity.
-- Passed 26 web tests, three offline scoring tests, Go unit tests, live gRPC queue inspection, demo smoke, broker recovery, incident replay and the Week 7 browser regression with local AI and project isolation. A disposable JetStream test verified redaction in both streams and worker diagnostics after five simulated HTTP 400 inserts. Recovery checked stored payloads, logs and existing report snapshots. A single unique marker traced through every boundary including AI still needs verification.
+- Passed 26 web tests, three offline scoring tests, Go unit tests, live gRPC queue inspection, demo smoke, broker recovery, incident replay and the Week 7 browser regression with local AI and project isolation. A disposable JetStream test verified redaction in both streams and worker diagnostics after five simulated HTTP 400 inserts. Recovery checked stored payloads, logs and existing report snapshots. The later delivery retest extends this coverage with one shared marker.
 
 To reproduce from the repository root, build the demo image and start the demo and ai profiles per README. Run the following with Python 3.10+ on an isolated local stack. Use new ignored capture names each time. The driver creates temporary chains on loopback ports 18080–18083 and removes them afterward. It deliberately kills only its own orders container. The benchmark adds 200,020 synthetic log rows to demo. Wait for the queue to drain before a single-chain check.
 
 ```sh
+python demo/delivery.py
 python demo/evaluate.py evaluations/local-a.json
 python demo/evaluate.py evaluations/local-b.json
 python demo/score.py evaluations/local-score.json evaluations/local-a.json evaluations/local-b.json
@@ -88,7 +100,7 @@ python demo/benchmark.py
 python demo/test_score.py
 ```
 
-For the dead-letter test use a disposable, empty NATS JetStream server with no external network. Run the Go build stage with the same network namespace and ISOLATED_NATS=1. The test uses localhost and rejects a nonempty server.
+See the [privacy test commands](README.md#reproduce-the-week-9-checks). The test starts a disposable JetStream server without external networking and checks the retry path using simulated ClickHouse rejections. It requires an empty broker.
 
 ## Constraints and evaluation context
 
@@ -100,9 +112,9 @@ For the dead-letter test use a disposable, empty NATS JetStream server with no e
 
 ## Next work
 
-1. Resume Week 9 by investigating backlog, metric export rejection, clock skew and the five-second detection grace period. Measure delivery lag before choosing a fix. Preserve the original results and use new labels for any retest.
-2. Review the security checklist, including end-to-end marker coverage and key revocation. Complete independent human grounding review and document remaining limitations.
-3. Reconcile the PRD checklist with evidence before Week 10. The user requested a graceful stop at this checkpoint.
+1. Independent human review is outstanding. In each of the six retest reports, compare the explanation with the cited facts, record unsupported claims and check that the report distinguishes observed symptoms from an inferred cause. No human approval has been recorded.
+2. Week 10 should address missing crash evidence, including how to distinguish an unreachable dependency from a failed caller when the downstream process cannot export a span. Preserve the frozen scores and use new trials after changes.
+3. Finish reproducible demo documentation and the final limitations review. The checklist covers local operator-managed credentials. Self-service project and key management, a host power-loss test, stronger overload protection and long-duration capacity measurements remain outside this verification.
 
 ## Keeping this handoff current
 

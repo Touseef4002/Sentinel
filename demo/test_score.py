@@ -30,7 +30,7 @@ class Scoring(unittest.TestCase):
         self.assertIsNone(summary([miss])["precision"])
 
     def test_published_runs(self):
-        for name in ("week9", "week9-serial"):
+        for name in ("week9", "week9-serial", "week9-retest"):
             data = json.loads(Path("evaluations", name+".json").read_text())
             for run in data["runs"]:
                 self.assertEqual(match(run) is not None, "detected_ms" in run)
@@ -39,6 +39,15 @@ class Scoring(unittest.TestCase):
             self.assertEqual(summary(data["runs"]), data["summary"])
             for query in data["queries"].values():
                 self.assertEqual(p95(query["ms"]), query["p95_ms"])
+
+    def test_small_exports(self):
+        for name in ("week9-before", "week9-after"):
+            probes = json.loads(Path("evaluations", name+".json").read_text())
+            for row in probes:
+                self.assertEqual(sum(row["http"].values()), 30 * row["burst"] / row["interval_s"])
+                self.assertEqual(row["http"]["200"], row["visible"])
+                self.assertEqual(row["max_pending"], max(a-v for _, a, v in row["seconds_accepted_visible"]))
+                self.assertEqual(row["seconds_accepted_visible"][-1][1:], [row["visible"]]*2)
 
 
 if __name__ == "__main__":

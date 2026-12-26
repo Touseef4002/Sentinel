@@ -414,10 +414,10 @@ Release 1: observability (weeks 1–4). Release 2: intelligence (weeks 5–8). R
 
 ## 18. MVP acceptance checklist
 
-- [ ] Create a project and issue/revoke ingestion credentials locally.
-- [ ] At least three instrumented services send authenticated logs, metrics and traces.
+- [x] Create a project and issue/revoke ingestion credentials locally.
+- [x] At least three instrumented services send authenticated logs, metrics and traces.
 - [x] Dashboard displays RED metrics and supports service/time filters.
-- [ ] Logs and traces can be searched and correlated.
+- [x] Logs and traces can be searched and correlated.
 - [x] Service dependencies are discovered automatically.
 - [x] Controlled latency/error spike produces a deduplicated anomaly.
 - [x] Fresh zero-volume windows after a busy baseline mark the service degraded and open one traffic-drop incident after sustained deviation. Missing observations yield unknown health and no inferred traffic-drop incident. A healthy surge keeps health healthy and opens no degradation incident.
@@ -426,14 +426,16 @@ Release 1: observability (weeks 1–4). Release 2: intelligence (weeks 5–8). R
 - [x] Local AI produces schema-valid reports with verified evidence references or explicit uncertainty.
 - [x] Core monitoring and deterministic RCA work when Ollama is stopped.
 - [x] Users acknowledge and resolve incidents and view in-app alerts.
-- [ ] Unauthorized ingestion and cross-project access are rejected.
-- [ ] A configured sensitive attribute carrying a unique marker is absent from persisted queue payloads, dead letters, diagnostic logs, databases and AI evidence after normal processing and a forced delivery failure.
-- [ ] After sender-visible success, restart the component holding the durable copy before downstream processing finishes. Verify eventual delivery of every accepted record. When durable handoff is unavailable, verify a retryable failure.
+- [x] Unauthorized ingestion and cross-project access are rejected.
+- [x] A configured sensitive attribute carrying a unique marker is absent from persisted queue payloads, dead letters, diagnostic logs, databases and AI evidence after normal processing and a forced delivery failure.
+- [x] After sender-visible success, restart the component holding the durable copy before downstream processing finishes. Verify eventual delivery of every accepted record. When durable handoff is unavailable, verify a retryable failure.
 - [x] Replay after incident and alert creation leaves telemetry counts, incident count, timeline entries and notification count unchanged.
-- [ ] Demo starts through documented Docker Compose commands.
-- [ ] At least three labeled fault scenarios, including a cascading failure, are reproducible.
-- [ ] Publish held-out benchmark results with run counts, candidate counts, service localization accuracy and separate mechanism assessments. Exclude early development runs from held-out scores.
-- [ ] No required paid service, credit card, external AI API or cloud account.
+- [x] Demo starts through documented Docker Compose commands.
+- [x] At least three labeled fault scenarios, including a cascading failure, are reproducible.
+- [x] Publish held-out benchmark results with run counts, candidate counts, service localization accuracy and separate mechanism assessments. Exclude early development runs from held-out scores.
+- [x] No required paid service, credit card, external AI API or cloud account.
+
+For the local operator workflow, measured results and remaining review, see the [Week 9 retest](Handoff.md#week-9-delivery-retest-26-december-2026). The checklist records demonstrated capabilities. Top-1 localization remained below target and independent human review of report grounding is pending.
 
 ## 19. Risks and mitigations
 

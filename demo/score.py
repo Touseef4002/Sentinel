@@ -160,7 +160,7 @@ if __name__ == "__main__":
                 run.update(investigate(request, incident_id, run["suffix"]) if incident_id else
                            {"count": 0, "threshold": [], "graph": []})
                 print(run["arm"], run["graph"], run.get("report", {}).get("source"), flush=True)
-        results = {"frozen_at": "51fc448", "runs": runs, "summary": summary(runs),
+        results = {"detector_and_ranker": "51fc448", "runs": runs, "summary": summary(runs),
                    "queries": pages(request, max(r["test"]["end"] for r in runs))}
     print(results["summary"])
     replay = Path(__file__).with_name("replay.mjs").read_text()
