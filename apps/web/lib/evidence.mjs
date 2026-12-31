@@ -26,7 +26,13 @@ async function evidence(params) {
         ('http.response.status_code','http.status_code'),JSONExtractArrayRaw(payload,'record','attributes')),
         'value','intValue')) AS http_status,
       JSONExtractInt(payload,'record','kind') AS kind,
-      JSONExtractInt(payload,'record','status','code') AS status_code
+      JSONExtractInt(payload,'record','status','code') AS status_code,
+      if(kind=3 AND status_code=2 AND http_status=0 AND
+        JSONExtractString(arrayFirst(a -> JSONExtractString(a,'key')='error.type',
+          JSONExtractArrayRaw(payload,'record','attributes')),'value','stringValue')
+          IN ('ConnectionRefusedError','gaierror'),
+        JSONExtractString(arrayFirst(a -> JSONExtractString(a,'key')='peer.service',
+          JSONExtractArrayRaw(payload,'record','attributes')),'value','stringValue'),'') AS peer
       FROM telemetry WHERE ${windowFilter} AND signal='traces' AND ${onTrace}
       ORDER BY event_ns,trace_id,span_id LIMIT 801`,
       scope,
@@ -39,6 +45,27 @@ async function evidence(params) {
       scope,
     ),
   ]);
+  // A client label alone cannot establish a dependency. Check recent successful calls.
+  const attempts = spans.filter((s) => s.peer);
+  if (attempts.length) {
+    const paths = await read(
+      `WITH prior AS (
+        SELECT service,trace_id,span_id,JSONExtractString(payload,'record','parentSpanId') AS parent,
+          JSONExtractInt(payload,'record','kind') AS kind
+        FROM telemetry WHERE project={project:String} AND signal='traces'
+          AND event_ns >= {prior:UInt64} AND event_ns < {start:UInt64}
+          AND JSONExtractInt(payload,'record','status','code')!=2 AND service!='unknown'
+      )
+      SELECT DISTINCT a.service AS source,b.service AS target FROM prior a
+      INNER JOIN prior b ON a.trace_id=b.trace_id AND a.span_id=b.parent
+      WHERE a.kind=3 AND b.kind=2 AND a.service!=b.service
+        AND has(JSONExtract({services:String},'Array(String)'),a.service) LIMIT 2000`,
+      { ...params, prior: String(BigInt(params.start) - 120000000000n) },
+    );
+    for (const s of attempts)
+      if (!paths.some((p) => p.source === s.service && p.target === s.peer))
+        s.peer = '';
+  }
   return {
     spans: spans.slice(0, 800),
     logs: logs.slice(0, 200),

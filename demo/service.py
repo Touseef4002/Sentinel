@@ -4,7 +4,7 @@ import os
 import time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from opentelemetry import propagate, trace
@@ -75,13 +75,21 @@ class Handler(BaseHTTPRequestHandler):
                     span.set_status(Status(StatusCode.ERROR))
                 if next_service:
                     route = routes[next_service]
-                    with tracer.start_as_current_span(route, kind=SpanKind.CLIENT):
+                    with tracer.start_as_current_span(route, kind=SpanKind.CLIENT) as client:
                         headers = {}
                         propagate.inject(headers)
                         host = next_service + ("-" + suffix if suffix else "")
+                        client.set_attribute("peer.service", host)
                         request = Request(f"http://{host}:8080{route}", headers=headers)
-                        with urlopen(request, timeout=3 if service == "orders" else 5) as reply:
-                            reply.read()
+                        try:
+                            with urlopen(request, timeout=3 if service == "orders" else 5) as reply:
+                                reply.read()
+                        except HTTPError as error:
+                            client.set_attribute("http.response.status_code", error.code)
+                            raise
+                        except URLError as error:
+                            client.set_attribute("error.type", type(error.reason).__name__)
+                            raise
             except (URLError, OSError) as error:
                 span.record_exception(error)
                 span.set_status(Status(StatusCode.ERROR))

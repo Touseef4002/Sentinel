@@ -160,7 +160,9 @@ if __name__ == "__main__":
                 run.update(investigate(request, incident_id, run["suffix"]) if incident_id else
                            {"count": 0, "threshold": [], "graph": []})
                 print(run["arm"], run["graph"], run.get("report", {}).get("source"), flush=True)
-        results = {"detector_and_ranker": "51fc448", "runs": runs, "summary": summary(runs),
+        version = subprocess.check_output(["git", "log", "-1", "--format=%h", "--",
+                                           "apps/web/lib", "demo/service.py"], text=True).strip()
+        results = {"detector_and_ranker": version, "runs": runs, "summary": summary(runs),
                    "queries": pages(request, max(r["test"]["end"] for r in runs))}
     print(results["summary"])
     replay = Path(__file__).with_name("replay.mjs").read_text()

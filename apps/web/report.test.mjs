@@ -61,6 +61,29 @@ test('only numeric observations, enums and aliases reach local inference', async
   assert.equal(result.promptVersion, 1);
 });
 
+test('connection evidence cites the caller span without diagnosing the remote process', async () => {
+  const peer = {
+    service: 'inventory',
+    connection: { caller: marker },
+    span: {
+      ...candidate.span,
+      service: marker,
+      http_status: 0,
+    },
+  };
+  const result = await generateReport(
+    { ...analysis, candidates: [peer] },
+    null,
+    false,
+  );
+  assert.equal(result.evidence.length, 1);
+  assert.equal(result.evidence[0].service, 'inventory');
+  assert.equal(result.evidence[0].span, 'abc123');
+  assert.match(result.evidence[0].fact, /Caller could not connect/);
+  assert.match(result.uncertainty, /DNS/);
+  assert.match(result.explanation, /caller/);
+});
+
 test('invalid shape, untrusted actions and unsupported references cannot be published', async () => {
   for (const changes of [
     { extra: 'field' },

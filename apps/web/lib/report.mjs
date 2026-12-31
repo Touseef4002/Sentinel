@@ -35,7 +35,7 @@ function snapshot({ candidates }) {
     evidence.push({
       ...base,
       id: 'T1',
-      fact,
+      fact: c.connection ? 'Caller could not connect to this dependency' : fact,
       trace: s.trace_id,
       span: s.span_id,
       at: Number(BigInt(s.event_ns) / 1000000n),
@@ -71,17 +71,21 @@ export async function generateReport(
     evidence,
     uncertainty: tied
       ? 'The top scores are tied. The evidence cannot distinguish a single origin.'
-      : 'The failure mechanism is unconfirmed. Sampled evidence may omit other causes.',
+      : lead?.connection
+        ? 'The caller could not reach the dependency. DNS, network and service failures can look alike.'
+        : 'The failure mechanism is unconfirmed. Sampled evidence may omit other causes.',
   };
   const fallback = (reason) => ({
     ...base,
     source: 'fallback',
     reason,
-    explanation: first
-      ? 'The first ranked service showed ' +
-        first.fact +
-        '. Verify the service ranking against the recorded observations.'
-      : 'Insufficient evidence to identify an affected service.',
+    explanation: lead?.connection
+      ? 'Repeated connection failures were recorded by the caller.'
+      : first
+        ? 'The first ranked service showed ' +
+          first.fact +
+          '. Verify the service ranking against the recorded observations.'
+        : 'Insufficient evidence to identify an affected service.',
     action: !first
       ? 'Verify telemetry coverage and collect a fresh sample.'
       : actions[

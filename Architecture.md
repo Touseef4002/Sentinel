@@ -140,6 +140,16 @@ The frozen detector evaluates each window once, five seconds after it closes. A 
 - Retry a combined HTTP 400 one message at a time to isolate invalid data. A healthy neighbor can be stored even if another message reaches the dead-letter threshold. Temporary failures retain the entire unacknowledged set for retry. Replays use the existing stable row identities.
 - Repeat the original parallel protocol with new service names and the same detection, correlation, ranking, report and scoring rules. Keep the initial runs and the post-change retest separate. The detector still processes each window once. Late records can still be missed if the queue falls behind.
 
+## Week 10 unreachable dependencies
+
+The Week 9 crashes exposed a gap in [trace ancestry](#week-7-deterministic-root-cause-analysis). A stopped process cannot export a server span. The checkout client now records the destination in `peer.service`, HTTP error responses in `http.response.status_code` and transport errors in `error.type`. Neither the fault controls nor the evaluation labels enter the investigation.
+
+1. Consider failed client spans with no HTTP response and a name resolution failure (`gaierror`) or refused connection (`ConnectionRefusedError`). Verify the caller and peer against a non-error client-to-server parent link in the same project during the two minutes before the analysis window. The extra lookup only runs for these attempts and returns up to 2,000 pairs.
+2. Require a caller with a leading error-rate anomaly and at least two distinct failed traces. Every sampled failed server span from that caller must directly parent a qualifying attempt to the same verified peer in its own trace. Exclude attempts with a child span. Conflicting verified destinations or incomplete coverage prevent attribution. Preserve direct evidence when the peer already has its own observations.
+3. Apply the existing weights. For an inferred peer, borrow severity and onset from the strongest qualifying caller, count distinct affected callers and credit one client span. Leave the peer metric and error log empty. The incident UI identifies the caller, sample size and borrowed signals. Reports cite the caller's trace and span, and only a fixed connection-failure description reaches the model.
+
+This ranks an endpoint for investigation. A caller DNS problem, network failure and an unavailable service can produce the same observation. The mechanism stays undetermined. Missing peer attributes, different error encodings, a cold start or expired history can leave only the caller ranked. The rule changes neither detector thresholds nor incident grouping. Traffic drops may still open separate incidents.
+
 ## System architecture
 
 ```mermaid

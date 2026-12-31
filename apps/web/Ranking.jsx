@@ -70,7 +70,14 @@ export default function Ranking({ data, f, url, utc }) {
                   ))}
                 </dl>
                 <p>
-                  {c.metric ? (
+                  {c.connection ? (
+                    <>
+                      {c.connection.caller} could not reach this dependency in
+                      all {c.connection.traces} sampled failed traces. Severity
+                      and timing come from the caller. Check DNS, connectivity
+                      and service availability.
+                    </>
+                  ) : c.metric ? (
                     <>
                       {c.metric.kind === 'latency' ? '> ' : ''}
                       {measurement(c.metric, c.metric.value)}
@@ -100,9 +107,11 @@ export default function Ranking({ data, f, url, utc }) {
                         c.span.span_id
                       }
                     >
-                      {c.span.status_code === 2
-                        ? 'Failed span'
-                        : 'Latency span'}{' '}
+                      {c.connection
+                        ? 'Failed client connection'
+                        : c.span.status_code === 2
+                          ? 'Failed span'
+                          : 'Latency span'}{' '}
                       ·{' '}
                       {c.span.http_status >= 100 && c.span.http_status < 600
                         ? 'HTTP ' + c.span.http_status

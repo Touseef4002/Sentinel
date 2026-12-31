@@ -70,9 +70,48 @@ export function rankServices(signals, spans, logs) {
     )
       c.span = span;
   }
+  // Attribute caller severity only when every sampled failure points to one known peer.
+  const attempts = spans.filter((s) => s.peer);
+  if (attempts.length) {
+    const parents = new Set(spans.map((s) => s.trace_id + ':' + s.parent));
+    for (const service of [...affected].sort()) {
+      const caller = services.get(service);
+      if (caller.metric.kind !== 'errors') continue;
+      const failed = spans.filter(
+        (s) => s.service === service && s.kind === 2 && s.status_code === 2,
+      );
+      const traces = new Set(failed.map((s) => s.trace_id));
+      if (traces.size < 2) continue;
+      const calls = attempts.filter((s) => {
+        const parent = index.get(s.trace_id + ':' + s.parent);
+        return (
+          s.service === service &&
+          failed.includes(parent) &&
+          !parents.has(s.trace_id + ':' + s.span_id)
+        );
+      });
+      const peer = calls[0]?.peer;
+      if (!peer || calls.some((s) => s.peer !== peer)) continue;
+      const linked = new Set(calls.map((s) => s.trace_id + ':' + s.parent));
+      if (!failed.every((s) => linked.has(s.trace_id + ':' + s.span_id)))
+        continue;
+      const c = candidate(peer);
+      if (c.metric || (c.span && !c.connection) || c.log) continue;
+      c.callers.add(service);
+      if (c.connection && c.connection.severity >= caller.metric.score)
+        continue;
+      c.connection = {
+        caller: service,
+        traces: traces.size,
+        severity: caller.metric.score,
+      };
+      c.onset = caller.onset;
+      c.span = calls[0];
+    }
+  }
   return [...services.values()]
     .map((c) => {
-      const severity = c.metric?.score ?? 0;
+      const severity = c.metric?.score ?? c.connection?.severity ?? 0;
       // Onsets in the same detector interval are indistinguishable.
       const timing =
         c.onset === null

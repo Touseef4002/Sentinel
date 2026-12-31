@@ -127,6 +127,37 @@ test('slow spans support latency hypotheses only, without creating a fault on a 
   assert.deepEqual(rankServices([], spans, []), []);
 });
 
+test('repeated connection failures to a verified peer retain the caller as evidence', () => {
+  const spans = ['one', 'two'].flatMap((trace) => [
+    { ...span('api', 'server', '', trace), kind: 2 },
+    { ...span('api', 'client', 'server', trace), kind: 3, peer: 'inventory' },
+  ]);
+  const rows = [signal('api', 100, 0.8)];
+  const [peer, caller] = rankServices(rows, spans, []);
+  assert.equal(peer.service, 'inventory');
+  assert.equal(peer.metric, null);
+  assert.equal(peer.span.service, 'api');
+  assert.equal(peer.connection.traces, 2);
+  assert.equal(peer.severity, caller.severity);
+  assert.equal(peer.onset, caller.onset);
+  assert.deepEqual(peer.callers, ['api']);
+  for (const incomplete of [
+    spans.slice(0, 2),
+    spans.slice(0, 3),
+    [...spans.slice(0, 3), { ...spans[3], peer: 'other' }],
+    [...spans.slice(0, 3), { ...spans[3], parent: 'unrelated' }],
+    [...spans, { ...span('inventory', 'remote', 'client'), status_code: 0 }],
+  ])
+    assert.deepEqual(
+      rankServices(rows, incomplete, []).map((c) => c.service),
+      ['api'],
+    );
+  assert.equal(
+    rankServices([signal('api', 0, 1, 'latency')], spans, []).length,
+    1,
+  );
+});
+
 test('expired evidence and traffic drops retain metric-only results, with a bounded analysis window', async () => {
   const old = await investigate(
     { start_ms: 0, last_ms: 30000 },
