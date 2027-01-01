@@ -30,7 +30,7 @@ class Scoring(unittest.TestCase):
         self.assertIsNone(summary([miss])["precision"])
 
     def test_published_runs(self):
-        for name in ("week9", "week9-serial", "week9-retest"):
+        for name in ("week9", "week9-serial", "week9-retest", "week10"):
             data = json.loads(Path("evaluations", name+".json").read_text())
             for run in data["runs"]:
                 self.assertEqual(match(run) is not None, "detected_ms" in run)
@@ -39,6 +39,16 @@ class Scoring(unittest.TestCase):
             self.assertEqual(summary(data["runs"]), data["summary"])
             for query in data["queries"].values():
                 self.assertEqual(p95(query["ms"]), query["p95_ms"])
+
+    def test_week10_connection_evidence(self):
+        runs = json.loads(Path("evaluations/week10.json").read_text())["runs"]
+        crashes = [r for r in runs if r["arm"] == "crash"]
+        self.assertEqual(len(crashes), 2)
+        for run in crashes:
+            self.assertEqual(run["threshold"], ["gateway"])
+            self.assertEqual(run["graph"], ["orders", "gateway"])
+            self.assertEqual(run["report"]["verified"], ["T1"])
+            self.assertEqual(run["report"]["facts"], {"T1": "Caller could not connect to this dependency"})
 
     def test_small_exports(self):
         for name in ("week9-before", "week9-after"):

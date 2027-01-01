@@ -259,7 +259,7 @@ See [API contract](Architecture.md#api-contract).
 
 ## 10. AI engineering and safeguards
 
-See [AI investigation and safeguards](Architecture.md#ai-investigation-and-safeguards).
+See [AI investigation and safeguards](Architecture.md#week-8-investigation-reports).
 
 ## 11. Frontend experience
 
@@ -435,7 +435,7 @@ Release 1: observability (weeks 1–4). Release 2: intelligence (weeks 5–8). R
 - [x] Publish held-out benchmark results with run counts, candidate counts, service localization accuracy and separate mechanism assessments. Exclude early development runs from held-out scores.
 - [x] No required paid service, credit card, external AI API or cloud account.
 
-For the local operator workflow, measured results and remaining review, see the [Week 9 retest](Handoff.md#week-9-delivery-retest-26-december-2026). The checklist records demonstrated capabilities. Top-1 localization remained below target and independent human review of report grounding is pending.
+The [Week 9 retest](Handoff.md#week-9-delivery-retest-26-december-2026) localized 4/6 faults. The [Week 10 evaluation](Handoff.md#week-10-crash-localization) localized 6/6 on fresh trials after adding caller-side connection evidence. No trial qualified for top three. Independent human review of report grounding is pending.
 
 ## 19. Risks and mitigations
 

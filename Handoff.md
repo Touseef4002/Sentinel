@@ -8,7 +8,7 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
-Weeks 1 through 8 are implemented. Week 9 has an initial evaluation and a separate retest after ingestion changes. Read both before interpreting the results. The [local quickstart](README.md) provisions a project key, builds the Go ingress/worker and optionally starts the three-service checkout demo. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Operator-managed local keys precede the management API.
+Start with the [Week 10 results](#week-10-crash-localization), [recorded walkthrough](evaluations/sentinel.webm) and [reproduction steps](README.md#reproduce-the-fault-scenarios). Week 9 retains the initial evaluation and the separate delivery retest. The [quickstart](README.md#local-quickstart) provisions a local project key. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Project keys are operator-managed.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
 
@@ -20,7 +20,7 @@ The local Next.js workspace provides registration, login, project selection, tim
 
 Verified the production Compose build and the browser flow with two temporary accounts. A project member could find a failed checkout, inspect its five spans and return to its three logs. An unrelated account received 404 both for the original project URL and for the trace ID under its own project. The browser test also verified consecutive log pages, the return to the original page, mobile width and logout. The development capture in evaluations/week3.json contains three healthy HTTP 200s and three HTTP 502 cascades with payments as the independently injected origin, 30 spans and measured metric points.
 
-Performance benchmarks and operating-system crash testing are pending. The PostgreSQL and dashboard reader credentials use Compose secret mounts. Both reported GitGuardian matches contained variable substitutions. The current reader password was absent from reachable Git patches and rendered Compose configuration. ClickHouse accepted the mounted credential and rejected an empty password. The browser smoke test passed against a fresh demo capture, including project isolation. GitGuardian incident status remains unverified.
+The Week 9 benchmarks cover short local workloads. Operating-system crash testing is pending. The PostgreSQL and dashboard reader credentials use Compose secret mounts. Both reported GitGuardian matches contained variable substitutions. The current reader password was absent from reachable Git patches and rendered Compose configuration. ClickHouse accepted the mounted credential and rejected an empty password. The browser smoke test passed against a fresh demo capture, including project isolation. GitGuardian incident status remains unverified.
 
 ### Week 4 verification
 
@@ -68,7 +68,21 @@ The [deterministic ranking](Architecture.md#week-7-deterministic-root-cause-anal
 
 ### Week 10 crash localization
 
-[Unreachable dependency ranking](Architecture.md#week-10-unreachable-dependencies) now checks repeated connection failures against an earlier observed dependency. Rebuild both the demo and web images. The development crash (`evaluations/local-10-dev.json`, excluded from scoring) showed 13 failed gateway traces pointing to orders. The incident ranked orders first and linked to the gateway client span. The production build, healthy checkout smoke test and 28 web tests passed. Repeat the two-wave protocol with fresh names and preserve all Week 9 results.
+[Unreachable dependency ranking](Architecture.md#week-10-unreachable-dependencies) checks repeated connection failures against an earlier observed dependency. Rebuild both the demo and web images. A separate development crash showed 13 failed gateway traces pointing to orders. The [walkthrough](evaluations/sentinel.webm) shows a development payment cascade and this crash, including the fallback generated with Ollama stopped. Neither development incident contributed to the score.
+
+The [Week 10 evaluation](evaluations/week10.json) used commit `68722aa` and [two fresh waves](README.md#reproduce-the-fault-scenarios) with the Week 9 matching rules. The fault families were already known during development. This is a small regression benchmark on new trials. It cannot establish production accuracy.
+
+| Measure | Observed result |
+|---|---|
+| Detection | 6/6 faults, 0/10 healthy windows with incidents. Window precision, recall and F1 were 1.0. |
+| Additional incidents | Three traffic drops during the crashes, two on payments and one on gateway. These are separate from healthy-window false positives. |
+| Time to detection | Median 39.735 s, range 37.392–80.209 s. The first crash was first seen at the final poll after traffic stopped. Its confirming window ended 63.004 s after injection. |
+| Top-ranked service | Graph 6/6, severity alone 0/6. Both cascades had three candidates. Both delays and both crashes had two each. No trial qualified for top three. |
+| Crash evidence | Orders ranked above gateway in both trials. The caller had 13 and 12 qualifying failed traces respectively. The mechanism remained undetermined in all six trials. |
+| Reports | Four local AI reports with 10/10 matched citations. Both crash responses failed the reference or measurement check and produced deterministic fallbacks with one verified caller span each. Human grounding review remains open. |
+| Local latency | First report 13.765 s. The other five took 4.469–7.180 s including both fallbacks. The dashboard and log search took 303.2 ms and 141.8 ms at p95 across 30 timed requests each. |
+
+The host also ran browser checks and another project's database during portions of the evaluation. Do not treat page latencies as a controlled before-and-after comparison. The production build, healthy checkout smoke test, 28 web tests, offline scoring tests and browser regression with local AI passed. Browser checks covered permissions, saved evidence, incident lifecycle, the cascade waterfall and navigation from the inferred dependency to the caller span.
 
 ### Week 9 delivery retest, 26 December 2026
 
@@ -109,16 +123,16 @@ See the [privacy test commands](README.md#reproduce-the-week-9-checks). The test
 ## Constraints and evaluation context
 
 - The planning assumption is 8-10 weeks for one developer. Implement P0 first. P1 follows a stable MVP and P2 is optional for submission.
-- Mandatory software and service cost is zero. Initial downloads may use internet. Normal operation should work locally on Linux or WSL2. Only the scoped Week 9 workloads above have been measured.
+- Mandatory software and service cost is zero. Initial downloads may use internet. The measured workloads ran on Windows Docker Desktop with Linux containers. No sustained capacity or cross-host results are available.
 - The MVP demonstration requires at least three instrumented services and three reproducible fault scenarios, including a cascade. Keep independently recorded ground truth and healthy controls.
 - Reuse the early cascade and control for development. Reserve separate runs for final evaluation.
 - Score missed detections and absent target candidates as localization misses. Report top-3 only when more than three candidates compete. Assess failure mechanism separately. Publish actual results even when targets are missed.
 
 ## Next work
 
-1. Independent human review is outstanding. In each of the six retest reports, compare the explanation with the cited facts, record unsupported claims and check that the report distinguishes observed symptoms from an inferred cause. No human approval has been recorded.
-2. Week 10 should address missing crash evidence, including how to distinguish an unreachable dependency from a failed caller when the downstream process cannot export a span. Preserve the frozen scores and use new trials after changes.
-3. Finish reproducible demo documentation and the final limitations review. The checklist covers local operator-managed credentials. Self-service project and key management, a host power-loss test, stronger overload protection and long-duration capacity measurements remain outside this verification.
+1. Independent human review is outstanding. In the Week 9 retest and Week 10 JSON, inspect each published report's `explanation` against the `facts` named in `citations`. Record the run suffix, supported and unsupported claims, whether symptoms and causes are distinguished, and reviewer verdict. Reference matching alone cannot establish semantic support.
+2. Before generalizing, test caller DNS failures, network isolation, intermittent retries, simultaneous faults and missing history on new runs. Keep previous captures and results unchanged. The current connection rule cannot identify the failed component of a network path with certainty.
+3. The demo uses local operator-managed credentials. Self-service project and key management, a host power-loss test and long-duration capacity measurements remain outside this verification. The project owner still needs to choose a distribution license before public reuse.
 
 ## Keeping this handoff current
 

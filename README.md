@@ -1,6 +1,8 @@
 # Sentinel
 
-Sentinel is a local-first observability project. The initial development stack runs PostgreSQL for project state, ClickHouse for telemetry and NATS JetStream for durable messaging.
+Sentinel traces a failed checkout across services, groups related anomalies into incidents and ranks the services worth investigating. Monitoring and ranking run locally. An optional Ollama worker explains the evidence.
+
+[Watch the 41-second walkthrough](evaluations/sentinel.webm) · [Run the fault scenarios](#reproduce-the-fault-scenarios) · [Read the evaluation](Handoff.md#week-10-crash-localization)
 
 ## Local quickstart
 
@@ -100,6 +102,34 @@ Run `node --test apps/web/report.test.mjs` offline. For the sustained browser te
 Point an OTLP SDK at `http://127.0.0.1:4318` for HTTP/protobuf or `127.0.0.1:4317` for plaintext local gRPC. Set the exporter header `Authorization: Bearer <ingestion key>`. For HTTP JSON or protobuf send POST requests to `/v1/logs`, `/v1/metrics` or `/v1/traces`.
 
 For additional local projects, generate independent random keys of at least 32 bytes and add their lowercase SHA-256 hex digests to the PROJECT_KEYS JSON object in .env, with the project name as the value. Remove a digest to revoke a key. Apply registry or REDACT_KEYS changes with `docker compose up -d --force-recreate ingress`. Keep plaintext keys private. Inspect accepted records through the ClickHouse `sentinel.telemetry` view and filter by project.
+
+## Reproduce the fault scenarios
+
+After the [quickstart](#local-quickstart), use an isolated local checkout with Git, Python 3.10+ and free loopback ports 18080–18083. Rebuild the shared images after changing code. The [local model](#generate-an-investigation-report) is optional. Leave it stopped to demonstrate fallback, or start it and pull the model before scoring to evaluate AI citations.
+
+```sh
+docker compose build gateway web
+docker compose --profile demo up -d --wait
+python demo/smoke.py
+python demo/evaluate.py evaluations/local-a.json
+python demo/evaluate.py evaluations/local-b.json
+python demo/score.py evaluations/local-score.json evaluations/local-a.json evaluations/local-b.json
+```
+
+Allow about three minutes per wave plus scoring time. Choose unused capture filenames each time. Each wave creates four temporary checkout chains, records 70 seconds of healthy traffic and runs 65 seconds of treatment. The driver removes its containers on exit. Only the crash chain's temporary orders container is killed. The scoring script creates a temporary manager account, requests reports through the web app, measures page latency and removes the account. Demo telemetry, incidents and reports remain available for inspection.
+
+| Scenario | What to inspect in the demo project |
+|---|---|
+| Payment rejection | Open the performance incident. Follow the payment HTTP 503 span to see both callers in the waterfall. |
+| Orders delay | A 650 ms pause affects orders and gateway. Compare the latency evidence and caller impact. |
+| Orders unavailable | Open the gateway error incident. Follow **Failed client connection** to the outgoing gateway span. Orders cannot emit a server span while stopped. Check DNS and the network before concluding the process crashed. |
+| Healthy surge | Four times the request rate should leave the chain free of degradation incidents. |
+
+Match each run's `suffix` and `events[].incident_id` in the capture to **Incidents**. For a shorter demonstration, run `python demo/evaluate.py evaluations/local-crash.json --only crash` and open that incident. Use a manager account to generate a report with Ollama stopped. The deterministic fallback links to the same client evidence. Keep single-chain runs separate from the benchmark.
+
+The score file includes labels, detected incidents, additional incidents, candidate counts, rankings and report evidence. A citation match checks identity. A reviewer still needs to compare each claim against its cited facts. See the [evaluation rules](Architecture.md#week-9-evaluation-protocol) and [limits of connection evidence](Architecture.md#week-10-unreachable-dependencies).
+
+Finish with `docker compose --profile demo --profile ai down` to keep the volumes, then `docker desktop stop` on Docker Desktop.
 
 ## Reproduce the Week 9 checks
 

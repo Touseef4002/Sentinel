@@ -1,0 +1,720 @@
+{
+  "detector_and_ranker": "68722aa",
+  "runs": [
+    {
+      "arm": "cascade",
+      "suffix": "-0-bb3ef92bbd",
+      "port": 18080,
+      "origin": "payments",
+      "mechanism": "payment rejection",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798749686994,
+        "first_trace": "baab503d7da6e57680387f4090efeb03",
+        "end": 1798749756994,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798749756994,
+      "test": {
+        "start": 1798749757584,
+        "first_trace": "a1c81a459708378219b1e263b69a44c2",
+        "end": 1798749822584,
+        "responses": {
+          "502": 65
+        }
+      },
+      "events": [
+        {
+          "service": "gateway-0-bb3ef92bbd",
+          "kind": "errors",
+          "end_ms": 1798749790000,
+          "incident_id": 43,
+          "seen": 1798749794388
+        },
+        {
+          "service": "orders-0-bb3ef92bbd",
+          "kind": "errors",
+          "end_ms": 1798749790000,
+          "incident_id": 43,
+          "seen": 1798749794388
+        },
+        {
+          "service": "payments-0-bb3ef92bbd",
+          "kind": "errors",
+          "end_ms": 1798749790000,
+          "incident_id": 43,
+          "seen": 1798749794388
+        }
+      ],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "detected_ms": 37394,
+      "window_ms": 33006,
+      "mechanism_result": "undetermined",
+      "threshold": [
+        "gateway",
+        "orders",
+        "payments"
+      ],
+      "graph": [
+        "payments",
+        "orders",
+        "gateway"
+      ],
+      "count": 3,
+      "report": {
+        "source": "local",
+        "elapsed_ms": 13765,
+        "citations": [
+          "M1",
+          "T1",
+          "L1"
+        ],
+        "verified": [
+          "M1",
+          "T1",
+          "L1"
+        ],
+        "explanation": "The leading service is warranting investigation due to multiple reported issues including 100% error rate, a failed span HTTP 503 response, and an associated linked error log entry.",
+        "facts": {
+          "M1": "100% errors",
+          "T1": "Failed span HTTP 503",
+          "L1": "Linked error log"
+        }
+      }
+    },
+    {
+      "arm": "latency",
+      "suffix": "-1-bb3ef92bbd",
+      "port": 18081,
+      "origin": "orders",
+      "mechanism": "650 ms orders delay",
+      "kind": "latency",
+      "status": 200,
+      "control": {
+        "start": 1798749686995,
+        "first_trace": "395ac7a75bce392e7b86a7f51e69d939",
+        "end": 1798749756996,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798749756996,
+      "test": {
+        "start": 1798749757594,
+        "first_trace": "049ebf2fb30814c874732547b15926f6",
+        "end": 1798749822595,
+        "responses": {
+          "200": 65
+        }
+      },
+      "events": [
+        {
+          "service": "gateway-1-bb3ef92bbd",
+          "kind": "latency",
+          "end_ms": 1798749790000,
+          "incident_id": 44,
+          "seen": 1798749794388
+        },
+        {
+          "service": "orders-1-bb3ef92bbd",
+          "kind": "latency",
+          "end_ms": 1798749790000,
+          "incident_id": 44,
+          "seen": 1798749794388
+        }
+      ],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "detected_ms": 37392,
+      "window_ms": 33004,
+      "mechanism_result": "undetermined",
+      "threshold": [
+        "gateway",
+        "orders"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ],
+      "count": 2,
+      "report": {
+        "source": "local",
+        "elapsed_ms": 5536,
+        "citations": [
+          "M1",
+          "T1"
+        ],
+        "verified": [
+          "M1",
+          "T1"
+        ],
+        "explanation": "The leading service's p95 latency of over 500 milliseconds and slow Span HTTP response times warrant investigation.",
+        "facts": {
+          "M1": "p95 above 500 ms",
+          "T1": "Slow span HTTP 200"
+        }
+      }
+    },
+    {
+      "arm": "crash",
+      "suffix": "-2-bb3ef92bbd",
+      "port": 18082,
+      "origin": "orders",
+      "mechanism": "orders process killed",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798749686996,
+        "first_trace": "7cf2fa8e3c76db5c1154b366751387bc",
+        "end": 1798749756996,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798749756996,
+      "test": {
+        "start": 1798749758066,
+        "first_trace": "caf71e160a440e81f6664015345543ab",
+        "end": 1798749823902,
+        "responses": {
+          "502": 28
+        }
+      },
+      "events": [
+        {
+          "service": "gateway-2-bb3ef92bbd",
+          "kind": "drop",
+          "end_ms": 1798749820000,
+          "incident_id": 46,
+          "seen": 1798749837205
+        },
+        {
+          "service": "gateway-2-bb3ef92bbd",
+          "kind": "errors",
+          "end_ms": 1798749820000,
+          "incident_id": 45,
+          "seen": 1798749837205
+        },
+        {
+          "service": "gateway-2-bb3ef92bbd",
+          "kind": "latency",
+          "end_ms": 1798749820000,
+          "incident_id": 45,
+          "seen": 1798749837205
+        },
+        {
+          "service": "payments-2-bb3ef92bbd",
+          "kind": "drop",
+          "end_ms": 1798749820000,
+          "incident_id": 47,
+          "seen": 1798749837205
+        }
+      ],
+      "false_positives": 0,
+      "extra_incidents": 2,
+      "detected_ms": 80209,
+      "window_ms": 63004,
+      "mechanism_result": "undetermined",
+      "threshold": [
+        "gateway"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ],
+      "count": 2,
+      "report": {
+        "source": "fallback",
+        "elapsed_ms": 4469,
+        "citations": [
+          "T1"
+        ],
+        "verified": [
+          "T1"
+        ],
+        "explanation": "Repeated connection failures were recorded by the caller.",
+        "facts": {
+          "T1": "Caller could not connect to this dependency"
+        }
+      }
+    },
+    {
+      "arm": "surge",
+      "suffix": "-3-bb3ef92bbd",
+      "port": 18083,
+      "origin": null,
+      "mechanism": null,
+      "kind": null,
+      "status": 200,
+      "control": {
+        "start": 1798749686997,
+        "first_trace": "a7b0de27b907aa4ee5347582d24a6ea2",
+        "end": 1798749756997,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798749756997,
+      "test": {
+        "start": 1798749756997,
+        "first_trace": "80e643722a6b8ad5c364d9b48d8de0f2",
+        "end": 1798749821998,
+        "responses": {
+          "200": 260
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0
+    },
+    {
+      "arm": "cascade",
+      "suffix": "-0-872b89ab01",
+      "port": 18080,
+      "origin": "payments",
+      "mechanism": "payment rejection",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798749855473,
+        "first_trace": "9e0111e1bb49052d99226060d1ef9999",
+        "end": 1798749925473,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798749925473,
+      "test": {
+        "start": 1798749926165,
+        "first_trace": "ad66c31718869e6cbbbde8d920cb6105",
+        "end": 1798749991166,
+        "responses": {
+          "502": 65
+        }
+      },
+      "events": [
+        {
+          "service": "orders-0-872b89ab01",
+          "kind": "errors",
+          "end_ms": 1798749960000,
+          "incident_id": 52,
+          "seen": 1798749965210
+        },
+        {
+          "service": "payments-0-872b89ab01",
+          "kind": "errors",
+          "end_ms": 1798749960000,
+          "incident_id": 52,
+          "seen": 1798749965210
+        },
+        {
+          "service": "gateway-0-872b89ab01",
+          "kind": "errors",
+          "end_ms": 1798749970000,
+          "incident_id": 52,
+          "seen": 1798749965210
+        }
+      ],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "detected_ms": 39737,
+      "window_ms": 34527,
+      "mechanism_result": "undetermined",
+      "threshold": [
+        "gateway",
+        "orders",
+        "payments"
+      ],
+      "graph": [
+        "payments",
+        "orders",
+        "gateway"
+      ],
+      "count": 3,
+      "report": {
+        "source": "local",
+        "elapsed_ms": 7180,
+        "citations": [
+          "M1",
+          "T1",
+          "L1"
+        ],
+        "verified": [
+          "M1",
+          "T1",
+          "L1"
+        ],
+        "explanation": "The leading service is warranting investigation due to multiple reported issues including 100% error rate, a failed span HTTP 503 response, and an associated linked error log entry.",
+        "facts": {
+          "M1": "100% errors",
+          "T1": "Failed span HTTP 503",
+          "L1": "Linked error log"
+        }
+      }
+    },
+    {
+      "arm": "latency",
+      "suffix": "-1-872b89ab01",
+      "port": 18081,
+      "origin": "orders",
+      "mechanism": "650 ms orders delay",
+      "kind": "latency",
+      "status": 200,
+      "control": {
+        "start": 1798749855474,
+        "first_trace": "272c81567a29a22a3ab84465a1a66b90",
+        "end": 1798749925475,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798749925475,
+      "test": {
+        "start": 1798749926168,
+        "first_trace": "e5d47d80316eca4fe05e8ac13c856e4a",
+        "end": 1798749991168,
+        "responses": {
+          "200": 65
+        }
+      },
+      "events": [
+        {
+          "service": "gateway-1-872b89ab01",
+          "kind": "latency",
+          "end_ms": 1798749960000,
+          "incident_id": 50,
+          "seen": 1798749965210
+        },
+        {
+          "service": "orders-1-872b89ab01",
+          "kind": "latency",
+          "end_ms": 1798749960000,
+          "incident_id": 50,
+          "seen": 1798749965210
+        }
+      ],
+      "false_positives": 0,
+      "extra_incidents": 0,
+      "detected_ms": 39735,
+      "window_ms": 34525,
+      "mechanism_result": "undetermined",
+      "threshold": [
+        "gateway",
+        "orders"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ],
+      "count": 2,
+      "report": {
+        "source": "local",
+        "elapsed_ms": 5398,
+        "citations": [
+          "M1",
+          "T1"
+        ],
+        "verified": [
+          "M1",
+          "T1"
+        ],
+        "explanation": "The leading service's p95 latency of over 500 milliseconds and slow Span HTTP response times warrant investigation.",
+        "facts": {
+          "M1": "p95 above 500 ms",
+          "T1": "Slow span HTTP 200"
+        }
+      }
+    },
+    {
+      "arm": "crash",
+      "suffix": "-2-872b89ab01",
+      "port": 18082,
+      "origin": "orders",
+      "mechanism": "orders process killed",
+      "kind": "errors",
+      "status": 502,
+      "control": {
+        "start": 1798749855475,
+        "first_trace": "1fa9d1a1b2ab58d5f52784167adf7ed0",
+        "end": 1798749925475,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798749925475,
+      "test": {
+        "start": 1798749930779,
+        "first_trace": "429323d6dea9ca22845f5e4e1e0e2833",
+        "end": 1798749996282,
+        "responses": {
+          "502": 28
+        }
+      },
+      "events": [
+        {
+          "service": "gateway-2-872b89ab01",
+          "kind": "errors",
+          "end_ms": 1798749960000,
+          "incident_id": 51,
+          "seen": 1798749965210
+        },
+        {
+          "service": "gateway-2-872b89ab01",
+          "kind": "latency",
+          "end_ms": 1798749960000,
+          "incident_id": 51,
+          "seen": 1798749965210
+        },
+        {
+          "service": "payments-2-872b89ab01",
+          "kind": "drop",
+          "end_ms": 1798749960000,
+          "incident_id": 53,
+          "seen": 1798749965210
+        }
+      ],
+      "false_positives": 0,
+      "extra_incidents": 1,
+      "detected_ms": 39735,
+      "window_ms": 34525,
+      "mechanism_result": "undetermined",
+      "threshold": [
+        "gateway"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ],
+      "count": 2,
+      "report": {
+        "source": "fallback",
+        "elapsed_ms": 4527,
+        "citations": [
+          "T1"
+        ],
+        "verified": [
+          "T1"
+        ],
+        "explanation": "Repeated connection failures were recorded by the caller.",
+        "facts": {
+          "T1": "Caller could not connect to this dependency"
+        }
+      }
+    },
+    {
+      "arm": "surge",
+      "suffix": "-3-872b89ab01",
+      "port": 18083,
+      "origin": null,
+      "mechanism": null,
+      "kind": null,
+      "status": 200,
+      "control": {
+        "start": 1798749855476,
+        "first_trace": "2510d4743828718e913d77fa9bfd5986",
+        "end": 1798749925476,
+        "responses": {
+          "200": 70
+        }
+      },
+      "injected": 1798749925476,
+      "test": {
+        "start": 1798749925476,
+        "first_trace": "98a00cb4163ef44b6458f7c349d42672",
+        "end": 1798749990476,
+        "responses": {
+          "200": 260
+        }
+      },
+      "events": [],
+      "false_positives": 0,
+      "extra_incidents": 0
+    }
+  ],
+  "summary": {
+    "faults": 6,
+    "controls": 10,
+    "tp": 6,
+    "fp": 0,
+    "fn": 0,
+    "extra_incidents": 3,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "median_detection_ms": 39735.0,
+    "top1": {
+      "threshold": 0,
+      "graph": 6
+    },
+    "eligible_top3": 0,
+    "graph_top3": null,
+    "mechanism_undetermined": 6,
+    "published_ai": 4,
+    "citations": 10,
+    "verified": 10
+  },
+  "queries": {
+    "dashboard": {
+      "ms": [
+        206.3,
+        303.2,
+        354.3,
+        184.6,
+        185.0,
+        139.0,
+        137.0,
+        127.3,
+        115.6,
+        205.9,
+        151.3,
+        139.6,
+        142.2,
+        195.1,
+        259.3,
+        227.4,
+        132.7,
+        135.4,
+        142.5,
+        122.8,
+        106.6,
+        133.5,
+        123.4,
+        136.6,
+        108.5,
+        120.1,
+        141.7,
+        164.6,
+        154.3,
+        232.5
+      ],
+      "p95_ms": 303.2
+    },
+    "logs": {
+      "ms": [
+        86.0,
+        76.0,
+        68.6,
+        70.4,
+        47.6,
+        72.5,
+        141.8,
+        56.2,
+        40.7,
+        56.6,
+        40.1,
+        70.8,
+        36.6,
+        49.9,
+        55.2,
+        36.7,
+        63.5,
+        74.3,
+        97.8,
+        61.2,
+        115.9,
+        88.6,
+        69.8,
+        48.1,
+        86.5,
+        55.4,
+        74.8,
+        165.8,
+        42.7,
+        56.5
+      ],
+      "p95_ms": 141.8
+    }
+  },
+  "diagnostic_replay": [
+    {
+      "suffix": "-0-bb3ef92bbd",
+      "points": 222,
+      "threshold": [
+        "gateway",
+        "orders",
+        "payments"
+      ],
+      "graph": [
+        "payments",
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-1-bb3ef92bbd",
+      "points": 148,
+      "threshold": [
+        "gateway",
+        "orders"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-2-bb3ef92bbd",
+      "points": 150,
+      "threshold": [
+        "gateway"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-3-bb3ef92bbd",
+      "points": 144,
+      "threshold": [],
+      "graph": []
+    },
+    {
+      "suffix": "-0-872b89ab01",
+      "points": 202,
+      "threshold": [
+        "gateway",
+        "orders",
+        "payments"
+      ],
+      "graph": [
+        "payments",
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-1-872b89ab01",
+      "points": 144,
+      "threshold": [
+        "gateway",
+        "orders"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-2-872b89ab01",
+      "points": 138,
+      "threshold": [
+        "gateway"
+      ],
+      "graph": [
+        "orders",
+        "gateway"
+      ]
+    },
+    {
+      "suffix": "-3-872b89ab01",
+      "points": 130,
+      "threshold": [],
+      "graph": []
+    }
+  ]
+}
