@@ -29,6 +29,9 @@ export default function Report({ data, project, url, utc }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const pending = report?.source === 'pending';
+  const review =
+    report?.reportId &&
+    data.history.find((event) => event.details.reportId === report.reportId);
   useEffect(() => {
     if (!pending) return;
     const controller = new AbortController();
@@ -137,6 +140,67 @@ export default function Report({ data, project, url, utc }) {
             <strong>Suggested check</strong> · {report.action}
           </p>
           <small>{report.uncertainty} No changes were made.</small>
+          <div id="report-review">
+            {review && (
+              <p>
+                <strong>
+                  {review.action === 'Confirm report'
+                    ? 'Confirmed'
+                    : 'Rejected'}
+                </strong>
+                {review.email && ' by ' + review.email} · {utc(review.at_ms)}{' '}
+                UTC
+                <br />
+                {review.details.note}
+              </p>
+            )}
+            {data.canManage && (
+              <details>
+                <summary>
+                  {review ? 'Add another review' : 'Review explanation'}
+                </summary>
+                <form method="post" action="/api/incidents">
+                  <input type="hidden" name="project" value={project} />
+                  <input type="hidden" name="id" value={id} />
+                  <input type="hidden" name="version" value={version} />
+                  <input
+                    type="hidden"
+                    name="reportId"
+                    value={report.reportId}
+                  />
+                  <label htmlFor="review-note">
+                    Which claims do the cited facts support or contradict?
+                  </label>
+                  <textarea
+                    id="review-note"
+                    name="note"
+                    required
+                    maxLength={500}
+                    rows={3}
+                    aria-describedby="review-help"
+                    onInput={({ currentTarget: field }) =>
+                      field.setCustomValidity(
+                        field.value.trim() ? '' : 'Enter a review note.',
+                      )
+                    }
+                  />
+                  <small id="review-help">
+                    Up to 500 characters. Project members can read this note.
+                    Leave out secrets. Reviewing the explanation keeps the
+                    incident status unchanged.
+                  </small>
+                  <div className="review-buttons">
+                    <button type="submit" name="action" value="Confirm report">
+                      Confirm report
+                    </button>
+                    <button type="submit" name="action" value="Reject report">
+                      Reject report
+                    </button>
+                  </div>
+                </form>
+              </details>
+            )}
+          </div>
         </>
       )}
     </section>

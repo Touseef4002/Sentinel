@@ -8,6 +8,10 @@ Read [PRD.md](PRD.md) for release scope, requirement IDs, the roadmap and the MV
 
 ## Current checkpoint
 
+After Week 10, [FR-080 report review](Architecture.md#developer-feedback-on-report-explanations) lets incident managers confirm or reject the latest saved explanation. Rebuild the web image, then start the web and report services. Existing report rows work without a migration. The verdict and note belong to the reviewed snapshot and remain in the incident timeline after regeneration. Reviews do not train the model or change the incident's status.
+
+The production build, 28 web tests and six scoring tests passed. A fresh sustained capture (`python demo/capture.py evaluations/local-review.json --sustained`) produced no control anomalies and one error anomaly per service. Ran `node apps/web/smoke.mjs evaluations/local-review.json` with both `EXPECT_REPORT=local` and `EXPECT_REPORT=fallback` after stopping Ollama for the second run. Both passes verified confirmation, rejection, plain-text rendering, read-only permissions, invalid notes, stale versions, regeneration, preserved alert count and lifecycle actions in a disposable project. All Sentinel containers were removed. An unrelated Syncspace database was still running on Docker Desktop.
+
 Start with the [Week 10 results](#week-10-crash-localization), [recorded walkthrough](evaluations/sentinel.webm) and [reproduction steps](README.md#reproduce-the-fault-scenarios). Week 9 retains the initial evaluation and the separate delivery retest. The [quickstart](README.md#local-quickstart) provisions a local project key. See [Architecture.md](Architecture.md#week-2-ingestion-contract) for the acknowledgement boundary, redaction policy, queue limits and record identity. Project keys are operator-managed.
 
 Verified on the Windows Docker host (about 15.6 GiB RAM, 20 logical processors):
@@ -130,7 +134,7 @@ See the [privacy test commands](README.md#reproduce-the-week-9-checks). The test
 
 ## Next work
 
-1. Independent human review is outstanding. In the Week 9 retest and Week 10 JSON, inspect each published report's `explanation` against the `facts` named in `citations`. Record the run suffix, supported and unsupported claims, whether symptoms and causes are distinguished, and reviewer verdict. Reference matching alone cannot establish semantic support.
+1. Independent human review is outstanding. The [worksheet](evaluations/grounding-review.csv) contains all six Week 9 retest and four Week 10 local AI reports, with the exact cited facts and blank reviewer fields. Follow the [review instructions](README.md#review-an-investigation-report). Synthetic browser checks are excluded. Reference matching alone cannot establish semantic support.
 2. Before generalizing, test caller DNS failures, network isolation, intermittent retries, simultaneous faults and missing history on new runs. Keep previous captures and results unchanged. The current connection rule cannot identify the failed component of a network path with certainty.
 3. The demo uses local operator-managed credentials. Self-service project and key management, a host power-loss test and long-duration capacity measurements remain outside this verification. The project owner still needs to choose a distribution license before public reuse.
 

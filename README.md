@@ -97,6 +97,14 @@ Choose **Regenerate report** to use the latest evidence. Check the cited service
 
 Run `node --test apps/web/report.test.mjs` offline. For the sustained browser test above, set `EXPECT_REPORT=local` with the model loaded or `EXPECT_REPORT=fallback` with Ollama stopped to assert a specific result. Shut down all profiles with `docker compose --profile demo --profile ai down` to keep data and weights.
 
+## Review an investigation report
+
+Open an incident and compare the explanation with its cited metric, span or log. Incident managers can select **Review explanation**, enter a note and choose **Confirm report** or **Reject report**. Name the specific claims the evidence supports or contradicts. Explain any jump from an observed symptom to a proposed cause. Keep credentials and raw sensitive values out of the note.
+
+Project members can read the review and earlier verdicts in **Timeline**. A new review keeps the previous one in the timeline. Regenerating a report starts a fresh review. If the incident or report changes before you submit, refresh and check the new evidence. Feedback leaves the incident status and ranking unchanged.
+
+For the independent benchmark review, use a copy of the [review worksheet](evaluations/grounding-review.csv). It pairs all ten published local AI explanations from the Week 9 retest and Week 10 with their cited observations. The two deterministic fallbacks are excluded. Each run ID combines the evaluation filename stem and run suffix. Record supported claims, unsupported claims, whether the explanation distinguishes symptoms from causes, a verdict (supported, partially supported or unsupported), reviewer and date. Use “none” for an empty claim list. Leave unreviewed rows blank.
+
 ## Send telemetry
 
 Point an OTLP SDK at `http://127.0.0.1:4318` for HTTP/protobuf or `127.0.0.1:4317` for plaintext local gRPC. Set the exporter header `Authorization: Bearer <ingestion key>`. For HTTP JSON or protobuf send POST requests to `/v1/logs`, `/v1/metrics` or `/v1/traces`.

@@ -184,6 +184,17 @@ export function Investigation({ data, f, url, Grid }) {
                 <strong>{event.action}</strong>
                 {event.details.status && ' → ' + event.details.status}
                 {event.email && ' by ' + event.email}
+                {event.details.reportId && (
+                  <>
+                    <div>{event.details.note}</div>
+                    <details>
+                      <summary>
+                        Reviewed explanation · #{event.details.reportId}
+                      </summary>
+                      <p>{event.details.explanation}</p>
+                    </details>
+                  </>
+                )}
                 {event.alert && (
                   <span className="Critical"> · Critical alert</span>
                 )}

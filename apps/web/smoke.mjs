@@ -118,7 +118,7 @@ try {
     await page.goto(incidentURL);
     await page.setViewportSize({ width: 1280, height: 720 });
     assert.equal((await other.goto(page.url())).status(), 404);
-    const post = (p, project, action, version) =>
+    const post = (p, project, action, version, extra = {}) =>
       p.request.post(base + '/api/incidents', {
         headers: { Origin: base },
         form: {
@@ -126,6 +126,7 @@ try {
           action,
           version,
           id: new URL(page.url()).pathname.split('/').pop(),
+          ...extra,
         },
         maxRedirects: 0,
       });
@@ -198,6 +199,54 @@ try {
     await other.locator('.report').getByText('Suggested check').waitFor();
     assert.equal(await other.locator('.report button').count(), 0);
     assert.equal((await post(other, scratch, 'Analyze', '1')).status(), 404);
+    const feedback = {
+      reportId: saved.reportId,
+      note: 'M1 supports the error rate.',
+    };
+    const review = (actor, version, fields = feedback) =>
+      post(actor, scratch, 'Confirm report', version, fields);
+    assert.equal((await review(other, '1')).status(), 404);
+    for (const note of ['  ', 'x'.repeat(501)])
+      assert.equal(
+        (await review(page, '1', { ...feedback, note })).status(),
+        400,
+      );
+    const reviewPanel = page.locator('#report-review');
+    await reviewPanel.getByText('Review explanation').click();
+    const field = reviewPanel.getByRole('textbox');
+    await field.fill('   ');
+    assert.equal(await field.evaluate((el) => el.checkValidity()), false);
+    await field.fill(feedback.note);
+    await reviewPanel.getByRole('button', { name: 'Confirm report' }).click();
+    await reviewPanel.getByText('Confirmed').waitFor();
+    assert.equal((await review(page, '1')).status(), 409);
+    await other.reload();
+    await other
+      .locator('#report-review')
+      .getByText(feedback.note, { exact: false })
+      .waitFor();
+    assert.equal(await other.locator('#report-review form').count(), 0);
+    await report.getByRole('button', { name: 'Regenerate report' }).click();
+    await report
+      .locator('input[name=reportId]:not([value="' + saved.reportId + '"])')
+      .waitFor({ state: 'attached', timeout: 75000 });
+    assert.equal(await reviewPanel.getByText('Confirmed').count(), 0);
+    assert.equal((await review(page, '2')).status(), 409);
+    await reviewPanel.getByText('Review explanation').click();
+    await field.fill('Review <b>sample</b> against the baseline.');
+    await reviewPanel.getByRole('button', { name: 'Reject report' }).click();
+    await reviewPanel.getByText('Rejected').waitFor();
+    assert.match(await reviewPanel.innerText(), /<b>sample<\/b>/);
+    assert.equal(await page.locator('.timeline li').count(), 4);
+    assert.match(
+      await page.locator('.timeline').innerText(),
+      /M1 supports the error rate/,
+    );
+    assert.equal(await page.locator('.timeline .Critical').count(), 1);
+    assert.match(
+      await page.locator('.incident-actions').innerText(),
+      /Detected/,
+    );
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -223,7 +272,7 @@ try {
         .waitFor({ timeout: 5000 });
     }
     assert.equal((await post(page, scratch, 'Acknowledge', '1')).status(), 409);
-    assert.equal(await page.locator('.timeline li').count(), 9);
+    assert.equal(await page.locator('.timeline li').count(), 11);
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,

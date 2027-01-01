@@ -37,6 +37,7 @@ a:hover {
 }
 button,
 select,
+textarea,
 input {
   font: inherit;
   color: var(--ink);
@@ -221,6 +222,25 @@ small,
 }
 .report li {
   margin-bottom: 6px;
+}
+#report-review:not(:empty) {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+#report-review form {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+#review-note {
+  width: 100%;
+  resize: vertical;
+}
+.review-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .bars {
   height: 120px;

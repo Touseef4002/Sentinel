@@ -1,10 +1,13 @@
 import { db } from '../db.mjs';
 import { investigate } from './evidence.mjs';
 
-export async function latestReport(project, id) {
-  const [row] = await db`SELECT report FROM ai_reports
+export async function latestReport(project, id, sql = db) {
+  const [row] = await sql`SELECT id,report FROM ai_reports
     WHERE project=${project} AND incident_id=${id} ORDER BY id DESC LIMIT 1`;
-  return row ? (row.report ?? { source: 'pending' }) : null;
+  if (!row) return null;
+  return row.report
+    ? { ...row.report, reportId: String(row.id) }
+    : { source: 'pending' };
 }
 
 export async function incidentDetail(project, id) {

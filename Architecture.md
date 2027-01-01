@@ -114,7 +114,13 @@ One Compose `reports` worker uses the existing Node.js image and ranking code so
 - The server selects the first ranked service and up to one metric, span and linked log. Local snapshots map short IDs to the service and observations. Only fixed labels, short IDs and measurements reach Ollama. We omit rank scores because a development run misread them as error rates. Raw names, identifiers, free text, attributes, user input and credentials stay out of prompts.
 - The optional `ai` profile runs Ollama without published ports. Cloud features are disabled. The worker sends a fixed model and [JSON schema](https://docs.ollama.com/capabilities/structured-outputs) to the internal chat endpoint with redirects disabled, no tools, a 2,048-token context, 256 output tokens and a 45-second timeout. Concurrency is one call per worker.
 - Validate the explanation, unique citations, numeric claims against cited observations and the follow-up choice before saving. Require a citation for the leading candidate. The UI renders plain text and builds links from the server snapshot. The follow-up is selected from fixed investigation steps. A valid reference does not prove a claim. The UI labels generated explanations as hypotheses and the failure mechanism as unconfirmed.
-- Tied leading scores, disabled or unavailable inference, timeouts, invalid responses and insufficient evidence produce deterministic reports with explicit reasons. The ranking is always independent of the model. No external inference, automatic remediation or case feedback is implemented.
+- Tied leading scores, disabled or unavailable inference, timeouts, invalid responses and insufficient evidence produce deterministic reports with explicit reasons. The ranking is always independent of the model. No external inference or automatic remediation is implemented.
+
+### Developer feedback on report explanations
+
+FR-080 uses the existing versioned incident timeline. Every completed report returned by the incident page or polling API includes a decimal string `reportId` from its saved row. Regeneration creates another row without incrementing the incident version. A review therefore checks **both** the incident version and latest report ID under the same incident lock as report requests. A pending or superseded report cannot receive a review.
+
+Managers submit a verdict and a required plain-text note of up to 500 characters. The server adds the exact saved explanation, report ID, authenticated reviewer and timestamp to the timeline. Each review increments the version while preserving status, alert state and the update time used to detect recurrence. Corrections append another event. The report panel shows the latest matching review among the 100 most recent events. Older records remain in PostgreSQL. Project members can read the notes, which stay out of model prompts and scoring.
 
 ## Week 9 evaluation protocol
 
@@ -261,7 +267,7 @@ The planned management API uses `/api/v1/projects/{projectId}` as its project ba
 | POST | `/api/incidents` | Analyze action with project, id and version queues a report (202 Accepted) |
 | GET | `/incidents/{id}/evidence` | Evidence |
 | GET | `/api/report?project=…&id=…` | Latest report or pending status for project members |
-| POST | `/incidents/{id}/feedback` | RCA feedback (P1) |
+| POST | `/api/incidents` | Confirm report or Reject report action with project, id, version, reportId and note. Redirects to the reviewed incident on success. Stale submissions return 409. |
 | POST | `/incidents/{id}/postmortem` | Generate postmortem (P1) |
 | GET | `/events/stream` | SSE updates (P1) |
 

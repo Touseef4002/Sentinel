@@ -1,4 +1,5 @@
 """Offline checks for the published scoring rules."""
+import csv
 import json
 from pathlib import Path
 import unittest
@@ -49,6 +50,18 @@ class Scoring(unittest.TestCase):
             self.assertEqual(run["graph"], ["orders", "gateway"])
             self.assertEqual(run["report"]["verified"], ["T1"])
             self.assertEqual(run["report"]["facts"], {"T1": "Caller could not connect to this dependency"})
+
+    def test_grounding_worksheet(self):
+        expected = []
+        for name in ("week9-retest", "week10"):
+            for run in json.loads(Path("evaluations", name + ".json").read_text())["runs"]:
+                report = run.get("report", {})
+                if report.get("source") == "local":
+                    facts = " | ".join(ref + " " + report["facts"][ref] for ref in report["citations"])
+                    expected.append([name + run["suffix"], run["graph"][0], report["explanation"], facts])
+        with Path("evaluations/grounding-review.csv").open(encoding="utf-8", newline="") as source:
+            rows = list(csv.reader(source))[1:]
+        self.assertEqual([row[:4] for row in rows], expected)
 
     def test_small_exports(self):
         for name in ("week9-before", "week9-after"):
