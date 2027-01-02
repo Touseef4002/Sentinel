@@ -223,7 +223,8 @@ small,
 .report li {
   margin-bottom: 6px;
 }
-#report-review:not(:empty) {
+#report-review:not(:empty),
+.postmortem {
   border-top: 1px solid var(--line);
   margin-top: 16px;
   padding-top: 12px;
@@ -233,7 +234,13 @@ small,
   gap: 8px;
   margin-top: 12px;
 }
-#review-note {
+#postmortem {
+  display: block;
+  margin: 6px 0 12px;
+  font: 14px/1.55 var(--mono);
+}
+#review-note,
+#postmortem {
   width: 100%;
   resize: vertical;
 }

@@ -1,3 +1,9 @@
+export function metricFact({ kind, value }) {
+  if (kind === 'errors') return Number((value * 100).toFixed(2)) + '% errors';
+  if (kind === 'latency') return 'p95 above ' + Number(value) + ' ms';
+  return Number(value) + ' requests per 10 seconds';
+}
+
 export const transitions = {
   Detected: { Acknowledge: 'Investigating', Resolve: 'Resolved' },
   Investigating: { Identify: 'Identified', Resolve: 'Resolved' },

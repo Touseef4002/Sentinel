@@ -1,4 +1,78 @@
 import { useEffect, useState } from 'react';
+import { postmortem } from './lib/postmortem.mjs';
+
+function Postmortem({ data, report, review }) {
+  const [draft, setDraft] = useState(null);
+  const text = draft?.text ?? postmortem(data, report, review);
+  const changed = draft && draft.reportId !== report?.reportId;
+  useEffect(() => {
+    if (!draft?.dirty) return;
+    function warn(event) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [draft?.dirty]);
+
+  function download() {
+    const file = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(file);
+    link.download = 'sentinel-incident-' + data.incident.id + '.md';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    if (draft) setDraft({ ...draft, dirty: false });
+  }
+
+  return (
+    <details className="postmortem">
+      <summary>Edit and export postmortem</summary>
+      <p id="draft-help">
+        Review the evidence and fill in the missing details. Edits stay on this
+        page. Download a copy before leaving.
+      </p>
+      {changed && (
+        <p role="status">
+          The report changed. Your draft still uses the earlier version.
+        </p>
+      )}
+      <label htmlFor="postmortem">Markdown draft</label>
+      <textarea
+        id="postmortem"
+        rows={16}
+        value={text}
+        aria-describedby="draft-help"
+        onChange={(e) =>
+          setDraft({
+            text: e.target.value,
+            dirty: true,
+            reportId: draft ? draft.reportId : report?.reportId,
+          })
+        }
+      />
+      <div className="review-buttons">
+        <button className="primary" disabled={!text.trim()} onClick={download}>
+          Download Markdown
+        </button>
+        {draft && (
+          <button
+            onClick={() => {
+              if (
+                window.confirm(
+                  'Replace your edits with the current incident draft?',
+                )
+              )
+                setDraft(null);
+            }}
+          >
+            Reset draft
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
 
 function Reference({ item, analysis, project, url, utc, report }) {
   const label = item.id + ' · ' + item.service + ' · ' + item.fact;
@@ -203,6 +277,7 @@ export default function Report({ data, project, url, utc }) {
           </div>
         </>
       )}
+      <Postmortem data={data} report={report} review={review} />
     </section>
   );
 }

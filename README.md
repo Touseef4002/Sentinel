@@ -105,6 +105,14 @@ Project members can read the review and earlier verdicts in **Timeline**. A new 
 
 For the independent benchmark review, use a copy of the [review worksheet](evaluations/grounding-review.csv). It pairs all ten published local AI explanations from the Week 9 retest and Week 10 with their cited observations. The two deterministic fallbacks are excluded. Each run ID combines the evaluation filename stem and run suffix. Record supported claims, unsupported claims, whether the explanation distinguishes symptoms from causes, a verdict (supported, partially supported or unsupported), reviewer and date. Use “none” for an empty claim list. Leave unreviewed rows blank.
 
+## Export a Markdown postmortem
+
+Open an incident and expand **Edit and export postmortem** under **Investigation report**. Any project member can edit the local draft, even before a report exists or while Ollama is offline. Check the UTC timeline and signal measurements, describe customer impact, record the verified fix and assign preventive actions. Select **Download Markdown** to save `sentinel-incident-<id>.md`.
+
+The draft includes the current ranking and identifies uncertainty. A matching report shows its source and review state. Rejected explanations and explanations from a different signal window or leading service are omitted. The draft excludes reviewer notes, email fields and raw log bodies. Check service names, evidence IDs and your edits before sharing the file.
+
+Edits stay in this tab. Download before navigating away. If a new report arrives during editing, the existing draft stays intact. **Reset draft** replaces edits with the current incident data after confirmation. To pick up incident or review changes made elsewhere, save your draft and refresh the page.
+
 ## Send telemetry
 
 Point an OTLP SDK at `http://127.0.0.1:4318` for HTTP/protobuf or `127.0.0.1:4317` for plaintext local gRPC. Set the exporter header `Authorization: Bearer <ingestion key>`. For HTTP JSON or protobuf send POST requests to `/v1/logs`, `/v1/metrics` or `/v1/traces`.

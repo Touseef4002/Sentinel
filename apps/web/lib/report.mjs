@@ -1,3 +1,5 @@
+import { metricFact } from './incidents.mjs';
+
 const model = 'qwen2.5:1.5b';
 const actions = {
   trace:
@@ -16,14 +18,13 @@ function snapshot({ candidates }) {
   const base = { service: c.service };
   const m = c.metric;
   if (m) {
-    const value = Number(m.value);
-    const fact =
-      m.kind === 'errors'
-        ? Number((value * 100).toFixed(2)) + '% errors'
-        : m.kind === 'latency'
-          ? 'p95 above ' + value + ' ms'
-          : value + ' requests per 10 seconds';
-    evidence.push({ ...base, id: 'M1', fact, end: m.end, kind: m.kind });
+    evidence.push({
+      ...base,
+      id: 'M1',
+      fact: metricFact(m),
+      end: m.end,
+      kind: m.kind,
+    });
   }
   if (c.span) {
     const s = c.span;

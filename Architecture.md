@@ -122,6 +122,14 @@ FR-080 uses the existing versioned incident timeline. Every completed report ret
 
 Managers submit a verdict and a required plain-text note of up to 500 characters. The server adds the exact saved explanation, report ID, authenticated reviewer and timestamp to the timeline. Each review increments the version while preserving status, alert state and the update time used to detect recurrence. Corrections append another event. The report panel shows the latest matching review among the 100 most recent events. Older records remain in PostgreSQL. Project members can read the notes, which stay out of model prompts and scoring.
 
+### Editable Markdown postmortems
+
+FR-090 builds the eight [required sections](PRD.md#510-alerts-and-postmortems) from the incident page's authorized data. All members who can read the incident can download a local copy. The browser creates a UTF-8 Markdown file using a Blob. Export adds no endpoint, database write or model call. Edits live in component state, scoped to the open incident. The browser warns about unsaved edits on unload where supported. An arriving report updates an untouched draft. A draft with edits keeps its original contents until the user resets it.
+
+The [formatter](apps/web/lib/postmortem.mjs) lists the timeline in incident version order, records timestamps in UTC and uses the same metric descriptions as the model evidence. It preserves sampling, retention and truncation warnings. A tie produces no preferred service. Connection evidence identifies the caller that emitted the span. Customer impact, the verified fix and action ownership require operator input.
+
+Only a completed explanation matching the last signal time and unique leading service can appear. Omit rejected explanations and omit the explanation when a full 100-event timeline may hide the verdict. Include only cited report facts. Keep reviewer notes, actor emails and raw telemetry payloads out of the template. Normalize imported text to one line and escape Markdown delimiters and HTML tags. The editor treats user edits as plain text and downloads them as written.
+
 ## Week 9 evaluation protocol
 
 Freeze detection, correlation, ranking and reporting at `51fc448`. Run two fresh waves. Each has four isolated checkout chains with distinct service names, 70 seconds of healthy traffic at one checkout per second and 65 seconds of treatment. Inject payment rejection, a 650 ms orders delay or an orders process kill. The fourth chain receives a healthy fourfold surge. The host records labels, timing and HTTP results independently. Abort a wave on setup or response mismatch. Exclude development data and incomplete waves.
@@ -268,7 +276,6 @@ The planned management API uses `/api/v1/projects/{projectId}` as its project ba
 | GET | `/incidents/{id}/evidence` | Evidence |
 | GET | `/api/report?project=…&id=…` | Latest report or pending status for project members |
 | POST | `/api/incidents` | Confirm report or Reject report action with project, id, version, reportId and note. Redirects to the reviewed incident on success. Stale submissions return 409. |
-| POST | `/incidents/{id}/postmortem` | Generate postmortem (P1) |
 | GET | `/events/stream` | SSE updates (P1) |
 
 OTLP/HTTP endpoints: `POST /v1/logs`, `/v1/metrics`, `/v1/traces`; standard OTLP/gRPC on 4317. HTTP on 4318. These are separate from management API routes.

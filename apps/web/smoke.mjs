@@ -99,6 +99,12 @@ try {
     assert.match(await firstRank.innerText(), /100% errors/);
     assert.match(await firstRank.innerText(), /gateway, orders/);
     assert.match(await firstRank.innerText(), /HTTP 503/);
+    await page.getByText('Edit and export postmortem').click();
+    const cascadeDraft = await page.getByLabel('Markdown draft').inputValue();
+    assert.match(cascadeDraft, /Investigate payments first/);
+    assert.match(cascadeDraft, /on payments · HTTP 503/);
+    assert.ok(!cascadeDraft.includes(owner));
+    await page.getByText('Edit and export postmortem').click();
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(
       await page.evaluate(
@@ -172,6 +178,10 @@ try {
         project: scratch,
         id: new URL(page.url()).pathname.split('/').pop(),
       });
+    const editor = page.getByLabel('Markdown draft');
+    await page.getByText('Edit and export postmortem').click();
+    assert.match(await editor.inputValue(), /search · 20% errors/);
+    await page.getByText('Edit and export postmortem').click();
     await page
       .getByRole('button', { name: 'Generate report', exact: true })
       .click();
@@ -197,7 +207,10 @@ try {
     ]);
     await other.goto(page.url());
     await other.locator('.report').getByText('Suggested check').waitFor();
-    assert.equal(await other.locator('.report button').count(), 0);
+    assert.equal(
+      await other.locator('.report header button, .report form button').count(),
+      0,
+    );
     assert.equal((await post(other, scratch, 'Analyze', '1')).status(), 404);
     const feedback = {
       reportId: saved.reportId,
@@ -226,16 +239,46 @@ try {
       .getByText(feedback.note, { exact: false })
       .waitFor();
     assert.equal(await other.locator('#report-review form').count(), 0);
+    await other.getByText('Edit and export postmortem').click();
+    const readOnlyDraft = await other.getByLabel('Markdown draft').inputValue();
+    assert.match(readOnlyDraft, /explanation confirmed/);
+    assert.ok(
+      !readOnlyDraft.includes(feedback.note) && !readOnlyDraft.includes(owner),
+    );
+    await page.getByText('Edit and export postmortem').click();
+    const edited =
+      (await editor.inputValue()) + '\nFollow-up assigned to María.\n';
+    await editor.fill(edited);
     await report.getByRole('button', { name: 'Regenerate report' }).click();
     await report
       .locator('input[name=reportId]:not([value="' + saved.reportId + '"])')
       .waitFor({ state: 'attached', timeout: 75000 });
     assert.equal(await reviewPanel.getByText('Confirmed').count(), 0);
+    await page.getByText(/Your draft still uses/).waitFor();
+    assert.equal(await editor.inputValue(), edited);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download Markdown' }).click(),
+    ]);
+    assert.equal(
+      download.suggestedFilename(),
+      'sentinel-incident-' + new URL(reportURL).searchParams.get('id') + '.md',
+    );
+    assert.equal(readFileSync(await download.path(), 'utf8'), edited);
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Reset draft' }).click();
+    assert.match(await editor.inputValue(), /unreviewed/);
     assert.equal((await review(page, '2')).status(), 409);
     await reviewPanel.getByText('Review explanation').click();
     await field.fill('Review <b>sample</b> against the baseline.');
     await reviewPanel.getByRole('button', { name: 'Reject report' }).click();
     await reviewPanel.getByText('Rejected').waitFor();
+    await page.getByText('Edit and export postmortem').click();
+    assert.match(await editor.inputValue(), /reviewer rejected/);
+    assert.ok(!(await editor.inputValue()).includes('sample</b>'));
+    console.log(
+      'Verified edited Markdown download, report regeneration, review state and reset.',
+    );
     assert.match(await reviewPanel.innerText(), /<b>sample<\/b>/);
     assert.equal(await page.locator('.timeline li').count(), 4);
     assert.match(
